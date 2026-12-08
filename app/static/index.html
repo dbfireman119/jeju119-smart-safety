@@ -23,14 +23,148 @@ ja:{subtitle:'城山日出祭り · 来場者安全サービス',lang:'言語を
 let lang='ko';const $=id=>document.getElementById(id);
 function setLang(v){lang=v;document.documentElement.lang=v;const t=T[v];$('subtitle').textContent=t.subtitle;$('langlabel').textContent=t.lang;$('title').textContent=t.title;$('intro').textContent=t.intro;$('noticeTitle').textContent=t.noticeTitle;$('notice').innerHTML='';t.items.forEach(x=>{let li=document.createElement('li');li.textContent=x;$('notice').appendChild(li)});$('consent').textContent=t.consent;$('start').textContent=t.start;$('stop').textContent=t.stop;$('mapTitle').textContent=t.mapTitle;$('mapNote').textContent=t.mapNote;$('helpTitle').textContent=t.helpTitle;$('helpNote').textContent=t.helpNote;$('help').textContent=t.help;$('disclaimer').textContent=t.disclaimer;if(!$('agree').checked)$('status').textContent=t.initial}
 $('language').onchange=e=>setLang(e.target.value);setLang('ko');
-const center=[33.4585,126.9408];let map=L.map('map').setView(center,16);
-const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'});
-const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri'});satellite.addTo(map);
-L.control.layers({'위성지도':satellite,'일반지도':street}).addTo(map);L.marker(center).addTo(map).bindPopup(T.ko.mapPopup);
-const id=localStorage.getItem('participant_id')||crypto.randomUUID();localStorage.setItem('participant_id',id);
-let watch=null;function say(s){$('status').textContent=s}
-$('start').onclick=()=>{if(!$('agree').checked){say(T[lang].need);return}if(!navigator.geolocation){say(T[lang].locfail+'GPS unavailable');return}if(!window.isSecureContext){say(T[lang].secure);return}if(watch!==null)return;say(T[lang].wait);
-watch=navigator.geolocation.watchPosition(async p=>{try{const r=await fetch('/api/location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({participant_id:id,lat:p.coords.latitude,lon:p.coords.longitude,consent_version:'v2-'+lang})});if(!r.ok)throw Error();say(T[lang].sent+' · '+new Date().toLocaleTimeString())}catch(e){say(T[lang].sendfail)}},e=>say(T[lang].locfail+e.message),{enableHighAccuracy:true,maximumAge:15000,timeout:20000})};
-$('stop').onclick=async()=>{if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;await fetch('/api/stop?participant_id='+encodeURIComponent(id),{method:'POST'});say(T[lang].stopped);$('agree').checked=false};
+// 지도 표시 라이브러리는 위치정보 제공 기능과 분리합니다.
+try{
+  if(!window.L)throw new Error('Map library unavailable');
+  const mapCenter=[33.4585,126.9408];
+  const map=L.map('map').setView(mapCenter,16);
+  const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'});
+  const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri'});satellite.addTo(map);
+  L.control.layers({'위성지도':satellite,'일반지도':street}).addTo(map);
+  L.marker(mapCenter).addTo(map).bindPopup(T.ko.mapPopup);
+}catch(mapError){
+  $('mapNote').textContent='지도를 불러오지 못했습니다. 위치정보 제공 기능은 계속 사용할 수 있습니다.';
+}
+
+// 일부 QR 리더 내장 브라우저에서 randomUUID/localStorage가 제한되는 경우를 대비합니다.
+function createParticipantId(){
+  try{
+    const saved=localStorage.getItem('participant_id');
+    if(saved&&saved.length>=8)return saved;
+  }catch(storageError){}
+  const bytes=new Uint8Array(16);
+  try{
+    if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(bytes);
+    else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
+  }catch(randomError){
+    for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
+  }
+  const value=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  try{localStorage.setItem('participant_id',value);}catch(storageError){}
+  return value;
+}
+const id=createParticipantId();
+
+let watch=null,sharingActive=false,sharingSequence=0;
+function say(s){$('status').textContent=s}
+function geoErrorText(error){
+  const code=error&&error.code;
+  const messages={
+    ko:{
+      1:'위치 권한이 차단되었습니다. 휴대전화 설정 또는 브라우저 사이트 설정에서 이 사이트의 위치 권한을 허용한 뒤 다시 시작해 주세요. QR앱 내부 브라우저라면 Chrome에서 열어 주세요.',
+      2:'현재 위치를 확인할 수 없습니다. 휴대전화 위치 서비스를 켜고 실외 또는 GPS 수신이 좋은 곳에서 다시 시도해 주세요.',
+      3:'위치 확인 시간이 초과되었습니다. 위치 서비스를 확인한 뒤 다시 시작해 주세요.'
+    },
+    en:{
+      1:'Location permission is blocked. Allow location access in your phone or browser site settings. If opened inside a QR app, open this page in Chrome.',
+      2:'Your location is unavailable. Turn on location services and try again where GPS reception is better.',
+      3:'Location request timed out. Check location services and try again.'
+    },
+    zh:{
+      1:'位置权限已被禁止。请在手机或浏览器网站设置中允许此网站使用位置信息。如在扫码应用内打开，请使用Chrome打开。',
+      2:'暂时无法获取位置。请开启手机定位服务，并在GPS信号较好的室外重试。',
+      3:'获取位置超时。请检查定位服务后重试。'
+    },
+    ja:{
+      1:'位置情報の権限が拒否されています。スマートフォンまたはブラウザーのサイト設定で位置情報を許可してください。QRアプリ内で開いた場合はChromeで開いてください。',
+      2:'現在地を取得できません。位置情報サービスを有効にし、GPS受信状態の良い屋外で再試行してください。',
+      3:'位置情報の取得がタイムアウトしました。位置情報サービスを確認して再試行してください。'
+    }
+  };
+  return (messages[lang]||messages.ko)[code]||T[lang].locfail+'위치 서비스를 확인한 뒤 다시 시도해 주세요.';
+}
+async function sendPosition(position,sequence){
+  if(!sharingActive||sequence!==sharingSequence)return;
+  try{
+    const response=await fetch('/api/location',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        participant_id:id,
+        lat:position.coords.latitude,
+        lon:position.coords.longitude,
+        consent_version:'v2-'+lang
+      })
+    });
+    if(!response.ok){
+      const result=await response.json().catch(()=>({}));
+      throw new Error(result.detail||('HTTP '+response.status));
+    }
+    if(sharingActive&&sequence===sharingSequence){
+      say(T[lang].sent+' · '+new Date().toLocaleTimeString());
+    }
+  }catch(error){
+    if(sharingActive&&sequence===sharingSequence){
+      say(T[lang].sendfail+' ('+error.message+')');
+    }
+  }
+}
+function startSharing(){
+  if(!$('agree').checked){say(T[lang].need);return}
+  if(!window.isSecureContext){say(T[lang].secure);return}
+  if(!navigator.geolocation){say(T[lang].locfail+'GPS unavailable');return}
+  if(sharingActive||watch!==null)return;
+
+  sharingActive=true;
+  const sequence=++sharingSequence;
+  say(T[lang].wait);
+
+  // 최초 위치를 먼저 한 번 확보해 서버에 전송한 다음 지속 감시를 시작합니다.
+  try{
+    navigator.geolocation.getCurrentPosition(async position=>{
+      if(!sharingActive||sequence!==sharingSequence)return;
+      await sendPosition(position,sequence);
+      if(!sharingActive||sequence!==sharingSequence)return;
+      try{
+        watch=navigator.geolocation.watchPosition(
+          nextPosition=>sendPosition(nextPosition,sequence),
+          error=>{
+            if(!sharingActive||sequence!==sharingSequence)return;
+            say(geoErrorText(error));
+            if(error.code===1){
+              if(watch!==null)navigator.geolocation.clearWatch(watch);
+              watch=null;sharingActive=false;
+            }
+          },
+          {enableHighAccuracy:true,maximumAge:10000,timeout:30000}
+        );
+      }catch(watchError){
+        watch=null;sharingActive=false;
+        say(T[lang].locfail+watchError.message);
+      }
+    },error=>{
+      if(sequence!==sharingSequence)return;
+      sharingActive=false;watch=null;
+      say(geoErrorText(error));
+    },{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  }catch(error){
+    sharingActive=false;watch=null;
+    say(T[lang].locfail+error.message);
+  }
+}
+$('start').onclick=startSharing;
+$('stop').onclick=async()=>{
+  sharingActive=false;sharingSequence++;
+  if(watch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watch);
+  watch=null;
+  try{
+    const response=await fetch('/api/stop?participant_id='+encodeURIComponent(id),{method:'POST'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    say(T[lang].stopped);
+  }catch(error){
+    say(T[lang].stopped+' ('+error.message+')');
+  }
+  $('agree').checked=false;
+};
 $('help').onclick=()=>{if(!navigator.geolocation){$('helpstatus').textContent=T[lang].locfail;return}navigator.geolocation.getCurrentPosition(async p=>{const message=prompt(T[lang].helpPrompt,T[lang].helpDefault)||T[lang].helpDefault;try{const r=await fetch('/api/help',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({participant_id:id,lat:p.coords.latitude,lon:p.coords.longitude,message})});if(!r.ok)throw Error();$('helpstatus').textContent=T[lang].helpSent}catch(e){$('helpstatus').textContent=T[lang].helpFail+e.message}},e=>$('helpstatus').textContent=T[lang].locfail+e.message,{enableHighAccuracy:true,timeout:20000})};
 </script></body></html>
