@@ -15,7 +15,7 @@
 <div class="panel"><b>현장 안전요원 · 원터치 전화 연결</b><p class="muted">관리자 기기에서 안전요원별 전화번호를 등록하면 이름 옆 전화 버튼을 터치해 바로 통화할 수 있습니다. 번호는 이 관리자 기기의 브라우저에만 저장됩니다.</p><div id="stafflist" class="muted">접속 중인 안전요원 없음</div></div><div class="panel"><b>긴급 도움 요청</b><div id="helplist" class="muted">미처리 요청 없음</div></div><div class="panel"><b>관람객 밀집 구역</b><div id="celllist" class="muted">수신 대기</div></div></div></div>
 <div class="panel muted">운영 주의: 이 화면은 위치정보 동의자와 접속 중인 안전요원만 표시합니다. 전체 관람객 수가 아니며 GPS·통신 장애 시 누락될 수 있습니다. 실제 현장 지휘의 유일한 수단으로 사용하지 마세요.</div></div></div>
 <script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=__NAVER_MAPS_CLIENT_ID__"></script><script>
-let password='',map=null,overviewMap=null,layers=[],mainGridLayers=[],socket=null,selectedGrid=10,gridDisplaySize=0,overviewBoundary=null;
+let password='',map=null,overviewMap=null,layers=[],mainGridLayers=[],socket=null,selectedGrid=10,gridDisplaySize=0,overviewBoundary=null,gridDrawTimer=null;
 const center=[33.4585,126.9408];
 // 행사장 전체 범위는 실제 행사장 도면에 맞춰 운영 전에 확정해야 합니다.
 const EVENT_HALF_SIZE_M=600;
@@ -101,6 +101,8 @@ function initMap(){
     map.setZoom(Math.max(map.getZoom(),17));
     showMapInfo(p.lat,p.lon,gridDisplaySize>0?gridDisplaySize+'m 격자 위치로 이동':'선택한 위치로 이동');
   });
+  naver.maps.Event.addListener(map,'bounds_changed',scheduleMainGridDraw);
+  naver.maps.Event.addListener(map,'idle',drawMainGrid);
   drawMainGrid();
   document.getElementById('mapApiStatus').textContent='네이버 지도 연결됨 · 지도 드래그 및 확대/축소 가능';
 }
@@ -120,28 +122,47 @@ function snapToSelectedCell(lat,lon){
 }
 function drawMainGrid(){
   mainGridLayers.forEach(x=>x.setMap(null));mainGridLayers=[];
-  if(!map||!eventBounds||!gridDisplaySize)return;
-  const sw=eventBounds.getSW(),ne=eventBounds.getNE(),size=gridDisplaySize;
-  const minX=Math.floor((sw.lng()-center[1])*METERS_PER_DEG_LAT*cosLat/size)*size;
-  const maxX=Math.ceil((ne.lng()-center[1])*METERS_PER_DEG_LAT*cosLat/size)*size;
-  const minY=Math.floor((sw.lat()-center[0])*METERS_PER_DEG_LAT/size)*size;
-  const maxY=Math.ceil((ne.lat()-center[0])*METERS_PER_DEG_LAT/size)*size;
-  // 격자선은 메인지도에서만 연한 회색·얇은 선으로 표시합니다.
+  if(!map||!gridDisplaySize)return;
+
+  // 고정된 행사장 경계가 아니라 현재 메인지도에 보이는 범위를 기준으로 격자를 채웁니다.
+  const viewBounds=map.getBounds();
+  if(!viewBounds)return;
+  const viewSW=viewBounds.getSW(),viewNE=viewBounds.getNE(),size=gridDisplaySize;
+  // 화면 가장자리에서 격자선이 끊겨 보이지 않도록 한 칸씩 여유를 둡니다.
+  const minXM=(viewSW.lng()-center[1])*METERS_PER_DEG_LAT*cosLat-size;
+  const maxXM=(viewNE.lng()-center[1])*METERS_PER_DEG_LAT*cosLat+size;
+  const minYM=(viewSW.lat()-center[0])*METERS_PER_DEG_LAT-size;
+  const maxYM=(viewNE.lat()-center[0])*METERS_PER_DEG_LAT+size;
+  const minX=Math.floor(minXM/size)*size;
+  const maxX=Math.ceil(maxXM/size)*size;
+  const minY=Math.floor(minYM/size)*size;
+  const maxY=Math.ceil(maxYM/size)*size;
+  const south=center[0]+minY/METERS_PER_DEG_LAT;
+  const north=center[0]+maxY/METERS_PER_DEG_LAT;
+  const west=center[1]+minX/(METERS_PER_DEG_LAT*cosLat);
+  const east=center[1]+maxX/(METERS_PER_DEG_LAT*cosLat);
+
+  // 격자선은 메인지도에만 연한 회색·얇은 선으로 표시합니다.
   const opacity=size===10?0.22:size===50?0.30:0.38;
   for(let x=minX;x<=maxX;x+=size){
     const lon=center[1]+x/(METERS_PER_DEG_LAT*cosLat);
     mainGridLayers.push(new naver.maps.Polyline({
-      map:map,path:[new naver.maps.LatLng(sw.lat(),lon),new naver.maps.LatLng(ne.lat(),lon)],
+      map:map,path:[new naver.maps.LatLng(south,lon),new naver.maps.LatLng(north,lon)],
       strokeColor:'#94a3b8',strokeOpacity:opacity,strokeWeight:1,clickable:false
     }));
   }
   for(let y=minY;y<=maxY;y+=size){
     const lat=center[0]+y/METERS_PER_DEG_LAT;
     mainGridLayers.push(new naver.maps.Polyline({
-      map:map,path:[new naver.maps.LatLng(lat,sw.lng()),new naver.maps.LatLng(lat,ne.lng())],
+      map:map,path:[new naver.maps.LatLng(lat,west),new naver.maps.LatLng(lat,east)],
       strokeColor:'#94a3b8',strokeOpacity:opacity,strokeWeight:1,clickable:false
     }));
   }
+}
+function scheduleMainGridDraw(){
+  if(gridDrawTimer)clearTimeout(gridDrawTimer);
+  // 이동 중에도 화면 범위가 바뀌면 짧은 간격으로 격자를 다시 채웁니다.
+  gridDrawTimer=setTimeout(()=>{gridDrawTimer=null;drawMainGrid();},100);
 }
 function updateGridLabel(){
   const label=document.getElementById('gridlabel');
