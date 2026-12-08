@@ -1,5 +1,27 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JEJU 119 현장 관리자</title><style>
 *{box-sizing:border-box}body{margin:0;background:#eef2f6;font-family:system-ui,sans-serif;color:#142238}.head{background:#10243a;color:white;padding:12px 18px;display:flex;justify-content:space-between;align-items:center}.head small{color:#cbd5e1}.wrap{padding:12px;max-width:1600px;margin:auto}.panel{background:white;padding:13px;border-radius:13px;margin-bottom:11px;box-shadow:0 2px 10px #10243a12}.loginrow{display:flex;gap:8px;align-items:center}.loginrow input{flex:1;min-width:0;padding:11px;border:1px solid #ccd5e1;border-radius:8px}.login-status{font-size:13px;font-weight:800;color:#15803d;white-space:nowrap}.logout-btn{padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer}.btn{padding:11px 15px;border:0;border-radius:8px;background:#155eef;color:white;font-weight:700;cursor:pointer}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#f4f7fb;border-radius:10px;padding:11px}.num{font-size:25px;font-weight:800}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:11px}#map{height:calc(100vh - 300px);min-height:430px;border-radius:10px}.overview-wrap{background:#f8fafc;border:1px solid #dbe3ed;border-radius:10px;padding:9px;margin-bottom:10px}.overview-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}.overview-map{height:250px;border-radius:8px;overflow:hidden;cursor:crosshair}.overview-note{font-size:11px;color:#64748b;margin-top:6px}.muted{font-size:12px;color:#64748b}.maptools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0}.gridbtn{padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#142238;font-weight:800;cursor:pointer}.gridbtn.active{background:#155eef;color:#fff;border-color:#155eef}#map{cursor:grab;touch-action:pan-x pan-y}#map:active{cursor:grabbing}.legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:13px}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}.qrgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qr{border:1px solid #e2e8f0;border-radius:10px;padding:8px;text-align:center}.qr img{width:100%;max-width:120px}.qr b{display:block;font-size:13px}.help{background:#fff5f5;border-left:4px solid #dc2626;padding:9px;margin:7px 0;border-radius:7px}.staff{background:#f0fdf4;border-left:4px solid #16a34a;padding:9px;margin:7px 0;border-radius:7px}.visitor{background:#eff6ff;border-left:4px solid #2563eb;padding:9px;margin:7px 0;border-radius:7px}.hidden{display:none}@media(max-width:850px){.layout{grid-template-columns:1fr}#map{height:55vh;min-height:360px}.overview-map{height:220px}.stats{grid-template-columns:repeat(2,1fr)}}
+
+/* 긴급 요청은 별도 단일 모달에서 모아 처리하며, 처리 전에는 일반 화면 조작을 막습니다. */
+#emergencyOverlay{display:none;position:fixed;inset:0;z-index:10000;background:rgba(8,18,32,.82);padding:18px;align-items:center;justify-content:center}
+#emergencyOverlay.active{display:flex}
+#emergencyDialog{width:min(860px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 20px 70px #0007;padding:20px}
+.emergency-titlebar{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #fee2e2;padding-bottom:13px;margin-bottom:14px}
+.emergency-title{font-size:22px;font-weight:900;color:#991b1b}
+.emergency-count{background:#dc2626;color:white;border-radius:999px;padding:5px 11px;font-weight:900;white-space:nowrap}
+.emergency-warning{background:#fff1f2;border:1px solid #fecdd3;border-radius:9px;padding:10px 12px;color:#9f1239;font-size:13px;font-weight:700;margin-bottom:12px}
+#emergencyQueue{display:grid;gap:10px}
+.emergency-item{border:1px solid #fecaca;border-left:5px solid #dc2626;background:#fffafa;border-radius:10px;padding:13px}
+.emergency-item-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.emergency-item-title{font-weight:900;color:#7f1d1d}
+.emergency-meta{font-size:13px;color:#475569;line-height:1.55;margin-top:6px;overflow-wrap:anywhere}
+.emergency-responder{font-size:14px;font-weight:800;color:#166534;margin-top:8px}
+.emergency-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.emergency-actions button{border:0;border-radius:8px;padding:10px 13px;font-weight:800;cursor:pointer}
+.emergency-focus{background:#e0f2fe;color:#075985}
+.emergency-done{background:#dc2626;color:white}
+.emergency-actions button:disabled{opacity:.55;cursor:wait}
+.emergency-empty-staff{color:#b45309}
+@media(max-width:600px){#emergencyOverlay{padding:8px;align-items:flex-start}#emergencyDialog{padding:14px;max-height:96vh;margin-top:8px}.emergency-title{font-size:19px}.emergency-actions button{flex:1}}
 </style></head><body><div class="head"><div><b>JEJU 119 SMART SAFETY · 현장 관리자 모드</b><br><small>제주 성산일출축제 · PC / 태블릿 통합 운영</small></div><small id="clock"></small></div><div class="wrap"><div class="panel"><div class="loginrow"><input id="pw" type="password" placeholder="관리자 비밀번호"><button class="btn" id="loginBtn" onclick="login()">관리자 접속</button><span id="loginmsg" class="login-status"></span><button class="logout-btn" id="logoutBtn" onclick="logout()" style="display:none">로그아웃</button></div></div>
 <div id="dashboard" class="hidden"><div class="panel stats"><div class="stat">관람객 위치 참여<div class="num" id="count">0</div><div class="muted">익명 집계 인원</div></div><div class="stat">밀집 구역<div class="num" id="zones">0</div></div><div class="stat">현장 안전요원<div class="num" id="staffcount">0</div></div><div class="stat">긴급 도움 요청<div class="num" id="helps">0</div></div></div>
 <div class="layout"><div class="panel"><b>실시간 행사장 지도</b><div class="legend"><span><i class="dot" style="background:#2563eb"></i>관람객 익명 표시 점</span><span><i class="dot" style="background:#16a34a"></i>안전요원</span><span><i class="dot" style="background:#dc2626"></i>긴급 도움 요청</span><span><i class="dot" style="background:#f59e0b"></i>밀집 주의 격자</span></div><div class="muted">동의한 관람객은 1명당 점 1개로 표시하며, 점은 선택 격자 안에 임의 배치한 익명 표시 위치입니다. 실제 GPS 좌표나 개인 식별정보는 표시하지 않습니다. 안전요원은 초록색, 긴급 도움 요청은 빨간색으로 표시합니다.</div><div class="maptools"><b>지도 종류</b><button class="gridbtn active" id="naverNormalBtn" onclick="setMapType('normal')">일반지도</button><button class="gridbtn" id="naverSatelliteBtn" onclick="setMapType('satellite')">위성지도</button><b style="margin-left:8px">메인 지도 격자</b><button class="gridbtn active" data-grid="0" onclick="setGrid(0)">격자 없음</button><button class="gridbtn" data-grid="10" onclick="setGrid(10)">10m</button><button class="gridbtn" data-grid="50" onclick="setGrid(50)">50m</button><button class="gridbtn" data-grid="100" onclick="setGrid(100)">100m</button><span class="muted" id="gridlabel">격자 표시 없음 · 집계 10m</span></div><div class="muted" id="mapApiStatus">네이버 지도 연결 준비 중…</div><div class="muted">지도를 마우스 또는 손가락으로 드래그해 이동할 수 있습니다. 두 손가락 확대·축소도 지원합니다. 관람객은 1명부터 익명 점으로 표시합니다. 점은 실제 GPS 위치가 아니라 선택한 격자 안에 임의로 배치한 표시 위치입니다.</div><div id="map"></div></div>
@@ -14,8 +36,20 @@
 <div class="panel"><b>QR코드 관리</b><div class="qrgrid"><div class="qr"><b>관람객용 QR</b><img src="/qr/visitor.png" alt="관람객 QR"><div class="muted">위치 동의·밀집도 참여</div></div><div class="qr"><b>안전요원용 QR</b><img src="/qr/staff.png" alt="안전요원 QR"><div class="muted">인증·개별 위치 제공</div></div></div><p class="muted">인쇄 전 실제 휴대전화로 QR 접속 시험을 하세요.</p></div>
 <div class="panel"><b>현장 안전요원 · 원터치 전화 연결</b><p class="muted">관리자 기기에서 안전요원별 전화번호를 등록하면 이름 옆 전화 버튼을 터치해 바로 통화할 수 있습니다. 번호는 이 관리자 기기의 브라우저에만 저장됩니다.</p><div id="stafflist" class="muted">접속 중인 안전요원 없음</div></div><div class="panel"><b>긴급 도움 요청</b><div id="helplist" class="muted">미처리 요청 없음</div></div><div class="panel"><b>관람객 밀집 구역</b><div id="celllist" class="muted">수신 대기</div></div></div></div>
 <div class="panel muted">운영 주의: 이 화면은 위치정보 동의자와 접속 중인 안전요원만 표시합니다. 전체 관람객 수가 아니며 GPS·통신 장애 시 누락될 수 있습니다. 실제 현장 지휘의 유일한 수단으로 사용하지 마세요.</div></div></div>
+<div id="emergencyOverlay" aria-hidden="true">
+  <section id="emergencyDialog" role="dialog" aria-modal="true" aria-labelledby="emergencyTitle">
+    <div class="emergency-titlebar">
+      <div class="emergency-title" id="emergencyTitle">긴급 도움 요청 접수</div>
+      <div class="emergency-count" id="emergencyCount">0건 접수</div>
+    </div>
+    <div class="emergency-warning">긴급 요청이 처리될 때까지 일반 관리자 업무 화면 조작이 잠깁니다. 각 요청의 ‘처리 완료’를 눌러 개별로 종료해 주세요.</div>
+    <div id="emergencyQueue"></div>
+  </section>
+</div>
 <script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=__NAVER_MAPS_CLIENT_ID__"></script><script>
 let map=null,overviewMap=null,layers=[],mainGridLayers=[],socket=null,selectedGrid=10,gridDisplaySize=0,gridDrawTimer=null,authenticated=false;
+let knownHelpIds=new Set(),resolvingHelpIds=new Set(),forceFocusQueueTop=false,focusedHelpId=null;
+let activeHelpRequests=[],activeStaffPositions=[];
 const center=[33.4585,126.9408];
 const METERS_PER_DEG_LAT=111320;
 const cosLat=Math.cos(center[0]*Math.PI/180);
@@ -205,6 +239,108 @@ function showMapInfo(lat,lon,content){
   mapInfoWindow.setContent('<div style="padding:8px 12px;font-size:13px">'+esc(content)+'</div>');
   mapInfoWindow.open(map,new naver.maps.LatLng(lat,lon));
 }
+function distanceMeters(lat1,lon1,lat2,lon2){
+  const rad=value=>value*Math.PI/180;
+  const dLat=rad(lat2-lat1),dLon=rad(lon2-lon1);
+  const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;
+  return 6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function nearestStaffForHelp(help,staff){
+  if(!staff||!staff.length)return null;
+  let nearest=null;
+  for(const person of staff){
+    const distance=distanceMeters(help.lat,help.lon,person.lat,person.lon);
+    if(!nearest||distance<nearest.distance)nearest={...person,distance};
+  }
+  return nearest;
+}
+function focusHelpRequest(help,staff){
+  if(!map)return;
+  const nearest=nearestStaffForHelp(help,staff);
+  focusedHelpId=String(help.id);
+  if(nearest){
+    map.setCenter(new naver.maps.LatLng(nearest.lat,nearest.lon));
+    map.setZoom(Math.max(map.getZoom(),17));
+    const distance=nearest.distance<1000
+      ? Math.round(nearest.distance)+'m'
+      : (nearest.distance/1000).toFixed(2)+'km';
+    showMapInfo(nearest.lat,nearest.lon,
+      '최단거리 안전요원 · '+nearest.staff_id+' · '+(nearest.zone||'담당 구역 미지정')+' · 요청 지점까지 '+distance);
+  }else{
+    map.setCenter(new naver.maps.LatLng(help.lat,help.lon));
+    map.setZoom(Math.max(map.getZoom(),17));
+    showMapInfo(help.lat,help.lon,'긴급 도움 요청 #'+help.id+' · 현재 접속 중인 안전요원이 없습니다.');
+  }
+}
+function renderEmergencyQueue(requests,staff){
+  const overlay=document.getElementById('emergencyOverlay');
+  const queue=document.getElementById('emergencyQueue');
+  const dashboard=document.getElementById('dashboard');
+  if(!requests||requests.length===0){
+    overlay.classList.remove('active');
+    overlay.setAttribute('aria-hidden','true');
+    dashboard.inert=false;
+    document.body.style.overflow='';
+    queue.innerHTML='';
+    knownHelpIds.clear();
+    focusedHelpId=null;
+    forceFocusQueueTop=false;
+    return;
+  }
+  const arrivals=requests.filter(item=>!knownHelpIds.has(String(item.id)));
+  const shouldFocus=forceFocusQueueTop||arrivals.length>0;
+  if(shouldFocus){
+    const candidates=forceFocusQueueTop?requests.slice():arrivals.slice();
+    candidates.sort((a,b)=>a.created_at-b.created_at);
+    focusedHelpId=String(candidates[0].id);
+    forceFocusQueueTop=false;
+  }
+  requests.forEach(item=>knownHelpIds.add(String(item.id)));
+  overlay.classList.add('active');
+  overlay.setAttribute('aria-hidden','false');
+  dashboard.inert=true;
+  document.body.style.overflow='hidden';
+  document.getElementById('emergencyCount').textContent=requests.length+'건 접수';
+  queue.innerHTML='';
+  const ordered=requests.slice().sort((a,b)=>a.created_at-b.created_at);
+  ordered.forEach((help,index)=>{
+    const nearest=nearestStaffForHelp(help,staff);
+    const item=document.createElement('article');
+    item.className='emergency-item';
+    const top=document.createElement('div');top.className='emergency-item-top';
+    const title=document.createElement('div');title.className='emergency-item-title';
+    title.textContent='긴급 요청 #'+help.id+' · '+(index+1)+'번째 접수';
+    const time=document.createElement('div');time.className='muted';
+    time.textContent=new Date(help.created_at*1000).toLocaleString();
+    top.append(title,time);item.append(top);
+    const message=document.createElement('div');message.className='emergency-meta';
+    message.textContent='요청 내용: '+(help.message||'도움이 필요합니다.');
+    item.append(message);
+    const responder=document.createElement('div');
+    if(nearest){
+      responder.className='emergency-responder';
+      const distance=nearest.distance<1000?Math.round(nearest.distance)+'m':(nearest.distance/1000).toFixed(2)+'km';
+      responder.textContent='가장 가까운 안전요원: '+nearest.staff_id+' · '+(nearest.zone||'구역 미지정')+' · 약 '+distance;
+    }else{
+      responder.className='emergency-responder emergency-empty-staff';
+      responder.textContent='현재 접속 중인 안전요원이 없습니다. 인근 안전요원에게 별도 연락이 필요합니다.';
+    }
+    item.append(responder);
+    const actions=document.createElement('div');actions.className='emergency-actions';
+    const focus=document.createElement('button');focus.type='button';focus.className='emergency-focus';
+    focus.textContent=nearest?'가까운 안전요원 위치 보기':'요청 위치 보기';
+    focus.onclick=()=>focusHelpRequest(help,staff);
+    const done=document.createElement('button');done.type='button';done.className='emergency-done';
+    done.textContent=resolvingHelpIds.has(String(help.id))?'처리 중…':'처리 완료';
+    done.disabled=resolvingHelpIds.has(String(help.id));
+    done.onclick=()=>resolve(help.id);
+    actions.append(focus,done);item.append(actions);queue.append(item);
+  });
+  if(shouldFocus){
+    const selected=ordered.find(item=>String(item.id)===focusedHelpId)||ordered[0];
+    focusHelpRequest(selected,staff);
+  }
+}
 const STAFF_PHONE_BOOK_KEY='jeju119_staff_phone_book_v1';
 function loadStaffPhoneBook(){
   try{
@@ -222,7 +358,7 @@ function saveStaffPhone(staffId,phone){
   try{localStorage.setItem(STAFF_PHONE_BOOK_KEY,JSON.stringify(book));return true;}
   catch(e){alert('이 브라우저에 전화번호를 저장하지 못했습니다. 브라우저 저장공간 설정을 확인해 주세요.');return false;}
 }
-function render(d){if(!map)return;if(d.grid_meters!==selectedGrid){refresh();return}updateGridLabel();document.getElementById('count').textContent=d.active_participants;document.getElementById('zones').textContent=d.cells.length;document.getElementById('staffcount').textContent=d.staff.length;document.getElementById('helps').textContent=d.help_requests.length;layers.forEach(x=>x.setMap(null));layers=[];
+function render(d){if(!map)return;if(d.grid_meters!==selectedGrid){refresh();return}activeHelpRequests=d.help_requests||[];activeStaffPositions=d.staff||[];updateGridLabel();document.getElementById('count').textContent=d.active_participants;document.getElementById('zones').textContent=d.cells.length;document.getElementById('staffcount').textContent=d.staff.length;document.getElementById('helps').textContent=d.help_requests.length;layers.forEach(x=>x.setMap(null));layers=[];
 const dotThreshold=Math.max(12,30*Math.pow(d.grid_meters/50,2));
 (d.visitor_dots||[]).forEach(v=>{
   const color=v.cell_count>=dotThreshold?'#f59e0b':'#2563eb';
@@ -263,11 +399,32 @@ const stafflist=document.getElementById('stafflist');stafflist.innerHTML='';if(!
   };
   call.href='#';call.onclick=e=>{const value=getSavedStaffPhone(s.staff_id);if(!value){e.preventDefault();alert('먼저 관리자 화면에서 전화번호를 입력하고 저장해 주세요.');}};
   updateCallLink();row.append(phoneInput,save,call);el.appendChild(row);stafflist.appendChild(el);
-});const helplist=document.getElementById('helplist');helplist.innerHTML='';if(!d.help_requests.length)helplist.textContent='미처리 요청 없음';d.help_requests.forEach(h=>{let el=document.createElement('div');el.className='help';el.textContent='#'+h.id+' · '+h.message;let b=document.createElement('button');b.className='btn';b.textContent='조치 완료';b.onclick=()=>resolve(h.id);el.appendChild(b);helplist.appendChild(el)});
+});const helplist=document.getElementById('helplist');helplist.innerHTML='';if(!d.help_requests.length)helplist.textContent='미처리 요청 없음';d.help_requests.forEach(h=>{let el=document.createElement('div');el.className='help';el.textContent='#'+h.id+' · '+h.message;let b=document.createElement('button');b.className='btn';b.textContent='조치 완료';b.onclick=()=>resolve(h.id);el.appendChild(b);helplist.appendChild(el)});renderEmergencyQueue(d.help_requests,d.staff);
 const celllist=document.getElementById('celllist');celllist.innerHTML='';if(!d.cells.length)celllist.textContent='관람객 위치 수신 대기';d.cells.slice().sort((a,b)=>b.count-a.count).forEach(c=>{let el=document.createElement('div');el.className='visitor';el.textContent='구역 참여 '+c.count+'명';celllist.appendChild(el)})}
 function esc(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function connect(){if(socket)socket.close();socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');socket.onopen=()=>{if(!authenticated){socket.close();return;}socket.send(JSON.stringify({type:'admin_auth'}));};socket.onmessage=e=>{let x=JSON.parse(e.data);if(x.type==='update')render(x.data)};socket.onclose=()=>{if(authenticated)setTimeout(connect,3000);};}
 function setGrid(m){gridDisplaySize=m;if(m>0)selectedGrid=m;document.querySelectorAll('.gridbtn[data-grid]').forEach(b=>b.classList.toggle('active',Number(b.dataset.grid)===m));drawMainGrid();updateGridLabel();if(m>0)refresh()}
-async function resolve(id){await fetch('/api/admin/help/'+id+'/resolve',{method:'POST'});refresh()}async function refresh(){let r=await fetch('/api/admin/snapshot?grid_meters='+selectedGrid);if(r.ok)render(await r.json());else if(r.status===401){authenticated=false;setLoginState(false);}}
+async function resolve(id){
+  const key=String(id);
+  if(resolvingHelpIds.has(key))return;
+  resolvingHelpIds.add(key);
+  forceFocusQueueTop=true;
+  renderEmergencyQueue(activeHelpRequests,activeStaffPositions);
+  try{
+    const response=await fetch('/api/admin/help/'+id+'/resolve',{method:'POST'});
+    if(!response.ok){
+      const result=await response.json().catch(()=>({}));
+      throw new Error(result.detail||'처리 완료 요청을 저장하지 못했습니다.');
+    }
+    await refresh();
+  }catch(error){
+    forceFocusQueueTop=false;
+    alert(error.message);
+  }finally{
+    resolvingHelpIds.delete(key);
+    renderEmergencyQueue(activeHelpRequests,activeStaffPositions);
+  }
+}
+async function refresh(){let r=await fetch('/api/admin/snapshot?grid_meters='+selectedGrid);if(r.ok)render(await r.json());else if(r.status===401){authenticated=false;setLoginState(false);}}
 restoreAdminSession();
 </script></body></html>
