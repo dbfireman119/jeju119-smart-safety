@@ -289,17 +289,8 @@ def staff_login(data: StaffLoginIn):
         raise HTTPException(503, "서버의 STAFF_ACCESS_CODE 설정이 필요합니다.")
     if not secrets.compare_digest(data.access_code, STAFF_ACCESS_CODE):
         raise HTTPException(401, "안전요원 접속 코드가 올바르지 않습니다.")
-    phone_number = data.phone_number.strip()
-    now = time.time()
-    with engine.begin() as conn:
-        conn.execute(text("""
-          INSERT INTO staff_contacts(staff_id,phone_number,updated_at)
-          VALUES(:id,:phone,:t)
-          ON CONFLICT(staff_id) DO UPDATE SET
-          phone_number=:phone,updated_at=:t
-        """), {"id":data.staff_id,"phone":phone_number,"t":now})
     token = secrets.token_urlsafe(32)
-    staff_tokens[token] = {"staff_id": data.staff_id, "created_at": now}
+    staff_tokens[token] = {"staff_id": data.staff_id, "created_at": time.time()}
     return {"ok": True, "token": token, "staff_id": data.staff_id}
 
 @app.post("/api/staff/location")
