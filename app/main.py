@@ -83,7 +83,7 @@ class StaffIn(BaseModel):
     zone: str = Field(default="", max_length=80)
 
 class StaffLoginIn(BaseModel):
-    staff_id: str = Field(min_length=2, max_length=80)
+    staff_id: str = Field(min_length=1, max_length=80)
     access_code: str = Field(min_length=4, max_length=100)
 
 class StaffLocationIn(BaseModel):
