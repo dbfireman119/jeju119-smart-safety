@@ -15,7 +15,7 @@
 <div class="panel"><b>현장 안전요원 · 원터치 전화 연결</b><p class="muted">관리자 기기에서 안전요원별 전화번호를 등록하면 이름 옆 전화 버튼을 터치해 바로 통화할 수 있습니다. 번호는 이 관리자 기기의 브라우저에만 저장됩니다.</p><div id="stafflist" class="muted">접속 중인 안전요원 없음</div></div><div class="panel"><b>긴급 도움 요청</b><div id="helplist" class="muted">미처리 요청 없음</div></div><div class="panel"><b>관람객 밀집 구역</b><div id="celllist" class="muted">수신 대기</div></div></div></div>
 <div class="panel muted">운영 주의: 이 화면은 위치정보 동의자와 접속 중인 안전요원만 표시합니다. 전체 관람객 수가 아니며 GPS·통신 장애 시 누락될 수 있습니다. 실제 현장 지휘의 유일한 수단으로 사용하지 마세요.</div></div></div>
 <script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=__NAVER_MAPS_CLIENT_ID__"></script><script>
-let password='',map=null,overviewMap=null,layers=[],socket=null,selectedGrid=10,overviewGridLayers=[],viewBox=null,overviewBoundary=null;
+let password='',map=null,overviewMap=null,layers=[],socket=null,selectedGrid=10,overviewGridLayers=[],overviewBoundary=null;
 const center=[33.4585,126.9408];
 // 행사장 전체 범위는 실제 행사장 도면에 맞춰 운영 전에 확정해야 합니다.
 const EVENT_HALF_SIZE_M=600;
@@ -86,11 +86,11 @@ function initMap(){
   overviewBoundary=new naver.maps.Rectangle({
     map:overviewMap,
     bounds:eventBounds,
-    strokeColor:'#dc2626',
-    strokeOpacity:0.9,
-    strokeWeight:2,
-    fillColor:'#dc2626',
-    fillOpacity:0.025
+    strokeColor:'#64748b',
+    strokeOpacity:0.75,
+    strokeWeight:1,
+    fillColor:'#64748b',
+    fillOpacity:0.015
   });
   naver.maps.Event.addListener(overviewMap,'click',function(e){
     // 미니지도에서 클릭한 지점을 미니지도의 중앙으로 이동합니다.
@@ -99,13 +99,9 @@ function initMap(){
     const p=snapToSelectedCell(e.coord.lat(),e.coord.lng());
     map.setCenter(new naver.maps.LatLng(p.lat,p.lon));
     map.setZoom(Math.max(map.getZoom(),17));
-    syncOverviewView();
     showMapInfo(p.lat,p.lon,selectedGrid+'m 격자 위치로 이동');
   });
-  // 메인지도는 드래그·확대/축소뿐 아니라 프로그램에 의한 중심 이동도 미니지도에 반영합니다.
-  ['dragend','zoom_changed','center_changed'].forEach(evt=>naver.maps.Event.addListener(map,evt,syncOverviewView));
   drawOverviewGrid();
-  syncOverviewView();
   document.getElementById('mapApiStatus').textContent='네이버 지도 연결됨 · 지도 드래그 및 확대/축소 가능';
 }
 function setMapType(type){
@@ -130,34 +126,25 @@ function drawOverviewGrid(){
   const maxX=Math.ceil((ne.lng()-center[1])*METERS_PER_DEG_LAT*cosLat/size)*size;
   const minY=Math.floor((sw.lat()-center[0])*METERS_PER_DEG_LAT/size)*size;
   const maxY=Math.ceil((ne.lat()-center[0])*METERS_PER_DEG_LAT/size)*size;
-  const weight=size===10?0.45:size===50?0.8:1.1;
-  const opacity=size===10?0.35:0.6;
+  // Naver Maps may render fractional stroke weights too faintly; use clear integer widths.
+  const weight=size===10?1:size===50?1:2;
+  const opacity=size===10?0.48:size===50?0.72:0.9;
+  const color=size===10?'#94a3b8':size===50?'#64748b':'#334155';
   for(let x=minX;x<=maxX;x+=size){
     const lon=center[1]+x/(METERS_PER_DEG_LAT*cosLat);
     overviewGridLayers.push(new naver.maps.Polyline({
       map:overviewMap,path:[new naver.maps.LatLng(sw.lat(),lon),new naver.maps.LatLng(ne.lat(),lon)],
-      strokeColor:'#334155',strokeOpacity:opacity,strokeWeight:weight,clickable:false
+      strokeColor:color,strokeOpacity:opacity,strokeWeight:weight,clickable:false
     }));
   }
   for(let y=minY;y<=maxY;y+=size){
     const lat=center[0]+y/METERS_PER_DEG_LAT;
     overviewGridLayers.push(new naver.maps.Polyline({
       map:overviewMap,path:[new naver.maps.LatLng(lat,sw.lng()),new naver.maps.LatLng(lat,ne.lng())],
-      strokeColor:'#334155',strokeOpacity:opacity,strokeWeight:weight,clickable:false
+      strokeColor:color,strokeOpacity:opacity,strokeWeight:weight,clickable:false
     }));
   }
   document.getElementById('overviewGridLabel').textContent=size+'m 격자 · 터치하여 이동';
-}
-function syncOverviewView(){
-  if(!overviewMap||!map)return;
-  const b=map.getBounds();
-  if(viewBox)viewBox.setMap(null);
-  viewBox=new naver.maps.Rectangle({
-    map:overviewMap,
-    bounds:new naver.maps.LatLngBounds(b.getSW(),b.getNE()),
-    strokeColor:'#e11d48',strokeOpacity:1,strokeWeight:2,
-    fillColor:'#fb7185',fillOpacity:0.14
-  });
 }
 let mapInfoWindow=null;
 function showMapInfo(lat,lon,content){
@@ -167,15 +154,11 @@ function showMapInfo(lat,lon,content){
 }
 function render(d){if(!map)return;if(d.grid_meters!==selectedGrid){refresh();return}document.getElementById('gridlabel').textContent=d.grid_meters+'m 격자 표시 중';document.getElementById('count').textContent=d.active_participants;document.getElementById('zones').textContent=d.cells.length;document.getElementById('staffcount').textContent=d.staff.length;document.getElementById('helps').textContent=d.help_requests.length;layers.forEach(x=>x.setMap(null));layers=[];
 d.cells.forEach(c=>{let halfLat=d.grid_meters/111320/2;let halfLon=d.grid_meters/(111320*Math.cos(c.lat*Math.PI/180))/2;let threshold=Math.max(5,30*Math.pow(d.grid_meters/50,2));let col=c.count>=threshold?'#f59e0b':'#2563eb';let bounds=new naver.maps.LatLngBounds(new naver.maps.LatLng(c.lat-halfLat,c.lon-halfLon),new naver.maps.LatLng(c.lat+halfLat,c.lon+halfLon));let x=new naver.maps.Rectangle({map:map,bounds:bounds,strokeColor:col,strokeOpacity:.95,strokeWeight:1,fillColor:col,fillOpacity:.48});naver.maps.Event.addListener(x,'click',()=>showMapInfo(c.lat,c.lon,'관람객 익명 집계: '+c.count+'명 · '+d.grid_meters+'m × '+d.grid_meters+'m 격자'));layers.push(x)});
-d.staff.forEach(s=>{let x=new naver.maps.Marker({map:map,position:new naver.maps.LatLng(s.lat,s.lon),title:'안전요원 '+s.staff_id,icon:{content:'<div style="width:18px;height:18px;border-radius:50%;background:#16a34a;border:3px solid #065f46;box-shadow:0 1px 5px #0006"></div>',anchor:new naver.maps.Point(9,9)}});naver.maps.Event.addListener(x,'click',()=>showMapInfo(s.lat,s.lon,'안전요원 '+s.staff_id+' · 담당 구역: '+(s.zone||'미지정')+' · 최근 수신: '+new Date(s.updated_at*1000).toLocaleTimeString()));layers.push(x)});
+d.staff.forEach(s=>{let x=new naver.maps.Marker({map:map,position:new naver.maps.LatLng(s.lat,s.lon),title:'안전요원 '+s.staff_id,icon:{content:'<div style="width:18px;height:18px;border-radius:50%;background:#16a34a;border:3px solid #065f46;box-shadow:0 1px 5px #0006"></div>',anchor:new naver.maps.Point(9,9)}});naver.maps.Event.addListener(x,'click',()=>showMapInfo(s.lat,s.lon,'안전요원 '+s.staff_id+' · 담당 구역: '+(s.zone||'미지정')+' · 전화: '+(s.phone_number||'미등록')+' · 최근 수신: '+new Date(s.updated_at*1000).toLocaleTimeString()));layers.push(x)});
 d.help_requests.forEach(h=>{let x=new naver.maps.Marker({map:map,position:new naver.maps.LatLng(h.lat,h.lon),title:'긴급 도움 요청 #'+h.id,icon:{content:'<div style="width:20px;height:20px;border-radius:50%;background:#dc2626;border:3px solid #991b1b;box-shadow:0 1px 6px #0007"></div>',anchor:new naver.maps.Point(10,10)}});naver.maps.Event.addListener(x,'click',()=>showMapInfo(h.lat,h.lon,'긴급 도움 요청 #'+h.id+' · '+h.message));layers.push(x)});
-const stafflist=document.getElementById('stafflist');stafflist.innerHTML='';if(!d.staff.length)stafflist.textContent='접속 중인 안전요원 없음';d.staff.forEach(s=>{let el=document.createElement('div');el.className='staff';el.style.marginBottom='9px';let title=document.createElement('div');title.textContent=s.staff_id+' · '+(s.zone||'구역 미지정')+' · '+new Date(s.updated_at*1000).toLocaleTimeString();title.style.fontWeight='700';el.appendChild(title);let row=document.createElement('div');row.style.display='flex';row.style.gap='6px';row.style.marginTop='7px';let input=document.createElement('input');input.type='tel';input.placeholder='전화번호 입력 (예: 010-1234-5678)';input.value=getStaffPhone(s.staff_id);input.style.cssText='min-width:0;flex:1;padding:8px;border:1px solid #cbd5e1;border-radius:7px';input.id='phone-'+encodeURIComponent(s.staff_id);let save=document.createElement('button');save.className='btn';save.textContent='저장';save.onclick=()=>{saveStaffPhone(s.staff_id,input.value);save.textContent='저장됨';setTimeout(()=>save.textContent='저장',1200)};let call=document.createElement('a');call.className='btn';call.textContent='전화';call.style.cssText='text-decoration:none;display:inline-flex;align-items:center;background:#087443';call.href=getStaffPhone(s.staff_id)?'tel:'+getStaffPhone(s.staff_id).replace(/[^0-9+]/g,''):'#';call.onclick=e=>{if(!getStaffPhone(s.staff_id)){e.preventDefault();alert('먼저 전화번호를 입력하고 저장해 주세요.')}};row.append(input,save,call);el.appendChild(row);stafflist.appendChild(el)});
-const helplist=document.getElementById('helplist');helplist.innerHTML='';if(!d.help_requests.length)helplist.textContent='미처리 요청 없음';d.help_requests.forEach(h=>{let el=document.createElement('div');el.className='help';el.textContent='#'+h.id+' · '+h.message;let b=document.createElement('button');b.className='btn';b.textContent='조치 완료';b.onclick=()=>resolve(h.id);el.appendChild(b);helplist.appendChild(el)});
+const stafflist=document.getElementById('stafflist');stafflist.innerHTML='';if(!d.staff.length)stafflist.textContent='접속 중인 안전요원 없음';d.staff.forEach(s=>{let el=document.createElement('div');el.className='staff';el.style.marginBottom='9px';let title=document.createElement('div');title.textContent=s.staff_id+' · '+(s.zone||'구역 미지정')+' · '+new Date(s.updated_at*1000).toLocaleTimeString();title.style.fontWeight='700';el.appendChild(title);let row=document.createElement('div');row.style.display='flex';row.style.gap='8px';row.style.alignItems='center';row.style.marginTop='7px';let phone=document.createElement('span');phone.textContent=s.phone_number||'전화번호 미등록';phone.style.cssText='min-width:0;flex:1;font-size:13px;color:#475569';let call=document.createElement('a');call.className='btn';call.textContent='전화 연결';call.style.cssText='text-decoration:none;display:inline-flex;align-items:center;background:#087443';call.href=s.phone_number?'tel:'+s.phone_number.replace(/[^0-9+]/g,''):'#';call.onclick=e=>{if(!s.phone_number){e.preventDefault();alert('안전요원이 QR 입장 시 전화번호를 등록해야 합니다.')}};row.append(phone,call);el.appendChild(row);stafflist.appendChild(el)});const helplist=document.getElementById('helplist');helplist.innerHTML='';if(!d.help_requests.length)helplist.textContent='미처리 요청 없음';d.help_requests.forEach(h=>{let el=document.createElement('div');el.className='help';el.textContent='#'+h.id+' · '+h.message;let b=document.createElement('button');b.className='btn';b.textContent='조치 완료';b.onclick=()=>resolve(h.id);el.appendChild(b);helplist.appendChild(el)});
 const celllist=document.getElementById('celllist');celllist.innerHTML='';if(!d.cells.length)celllist.textContent='관람객 위치 수신 대기';d.cells.slice().sort((a,b)=>b.count-a.count).forEach(c=>{let el=document.createElement('div');el.className='visitor';el.textContent='구역 참여 '+c.count+'명';celllist.appendChild(el)})}
 function esc(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function phoneBook(){try{return JSON.parse(localStorage.getItem('jeju119_staff_phones')||'{}')}catch(e){return {}}}
-function getStaffPhone(id){return phoneBook()[id]||''}
-function saveStaffPhone(id,phone){let b=phoneBook();b[id]=phone.trim();localStorage.setItem('jeju119_staff_phones',JSON.stringify(b))}
 function connect(){if(socket)socket.close();socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');socket.onmessage=e=>{let x=JSON.parse(e.data);if(x.type==='update')render(x.data)};socket.onclose=()=>setTimeout(connect,3000)}
 function setGrid(m){selectedGrid=m;document.querySelectorAll('.gridbtn[data-grid]').forEach(b=>b.classList.toggle('active',Number(b.dataset.grid)===m));document.getElementById('gridlabel').textContent=m+'m 격자로 전환 중';if(overviewMap)drawOverviewGrid();refresh()}
 async function resolve(id){await fetch('/api/admin/help/'+id+'/resolve',{method:'POST',headers:{'X-Admin-Password':password}});refresh()}async function refresh(){let r=await fetch('/api/admin/snapshot?grid_meters='+selectedGrid,{headers:{'X-Admin-Password':password}});if(r.ok)render(await r.json())}
