@@ -276,10 +276,12 @@ function renderEmergencyQueue(requests,staff){
   const overlay=document.getElementById('emergencyOverlay');
   const queue=document.getElementById('emergencyQueue');
   const dashboard=document.getElementById('dashboard');
+  const pageWrap=document.querySelector('.wrap');
   if(!requests||requests.length===0){
     overlay.classList.remove('active');
     overlay.setAttribute('aria-hidden','true');
     dashboard.inert=false;
+    pageWrap.inert=false;
     document.body.style.overflow='';
     queue.innerHTML='';
     knownHelpIds.clear();
@@ -301,6 +303,7 @@ function renderEmergencyQueue(requests,staff){
   overlay.classList.add('active');
   overlay.setAttribute('aria-hidden','false');
   dashboard.inert=true;
+  pageWrap.inert=true;
   document.body.style.overflow='hidden';
   document.getElementById('emergencyCount').textContent=requests.length+'건 접수';
   queue.innerHTML='';
