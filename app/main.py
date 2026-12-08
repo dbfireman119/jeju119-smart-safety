@@ -51,6 +51,12 @@ with engine.begin() as conn:
     )
     """))
     conn.execute(text("""
+    CREATE TABLE IF NOT EXISTS staff_contacts (
+      staff_id TEXT PRIMARY KEY, phone_number TEXT NOT NULL,
+      updated_at REAL NOT NULL
+    )
+    """))
+    conn.execute(text("""
     CREATE TABLE IF NOT EXISTS help_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT, participant_id TEXT NOT NULL,
       lat REAL NOT NULL, lon REAL NOT NULL, message TEXT NOT NULL,
@@ -78,6 +84,7 @@ class StaffIn(BaseModel):
 
 class StaffLoginIn(BaseModel):
     staff_id: str = Field(min_length=2, max_length=80)
+    phone_number: str = Field(min_length=8, max_length=20, pattern=r"^[0-9+() -]{8,20}$")
     access_code: str = Field(min_length=4, max_length=100)
 
 class StaffLocationIn(BaseModel):
@@ -139,7 +146,13 @@ def snapshot(grid_meters=10):
     with engine.begin() as conn:
         rows = conn.execute(text("SELECT cell_id, COUNT(*) AS n FROM participants GROUP BY cell_id")).mappings().all()
         helps = conn.execute(text("SELECT id,lat,lon,message,status,created_at FROM help_requests WHERE status='접수' ORDER BY created_at DESC")).mappings().all()
-        staff = conn.execute(text("SELECT staff_id,lat,lon,zone,updated_at FROM staff_positions ORDER BY staff_id")).mappings().all()
+        staff = conn.execute(text("""
+          SELECT p.staff_id,p.lat,p.lon,p.zone,p.updated_at,
+                 COALESCE(c.phone_number,'') AS phone_number
+          FROM staff_positions p
+          LEFT JOIN staff_contacts c ON c.staff_id=p.staff_id
+          ORDER BY p.staff_id
+        """)).mappings().all()
     factor = grid_meters // BASE_GRID_METERS
     aggregate = {}
     for r in rows:
@@ -225,8 +238,17 @@ def staff_login(data: StaffLoginIn):
         raise HTTPException(503, "서버의 STAFF_ACCESS_CODE 설정이 필요합니다.")
     if not secrets.compare_digest(data.access_code, STAFF_ACCESS_CODE):
         raise HTTPException(401, "안전요원 접속 코드가 올바르지 않습니다.")
+    phone_number = data.phone_number.strip()
+    now = time.time()
+    with engine.begin() as conn:
+        conn.execute(text("""
+          INSERT INTO staff_contacts(staff_id,phone_number,updated_at)
+          VALUES(:id,:phone,:t)
+          ON CONFLICT(staff_id) DO UPDATE SET
+          phone_number=:phone,updated_at=:t
+        """), {"id":data.staff_id,"phone":phone_number,"t":now})
     token = secrets.token_urlsafe(32)
-    staff_tokens[token] = {"staff_id": data.staff_id, "created_at": time.time()}
+    staff_tokens[token] = {"staff_id": data.staff_id, "created_at": now}
     return {"ok": True, "token": token, "staff_id": data.staff_id}
 
 @app.post("/api/staff/location")
@@ -278,6 +300,7 @@ def clear_event_data(x_admin_password: Optional[str] = Header(default=None)):
         conn.execute(text("DELETE FROM cells"))
         conn.execute(text("DELETE FROM help_requests"))
         conn.execute(text("DELETE FROM staff_positions"))
+        conn.execute(text("DELETE FROM staff_contacts"))
     return {"ok":True}
 
 @app.get("/qr/visitor.png")
