@@ -21,7 +21,7 @@ EVENT_NAME = os.getenv("EVENT_NAME", "제주 성산일출축제")
 EVENT_LAT = float(os.getenv("EVENT_LAT", "33.4585"))
 EVENT_LON = float(os.getenv("EVENT_LON", "126.9408"))
 BASE_GRID_METERS = 10
-MIN_CELL_DISPLAY_COUNT = 5
+MIN_CELL_DISPLAY_COUNT = 1
 LOCATION_TTL_SECONDS = int(os.getenv("LOCATION_TTL_SECONDS", "180"))
 HELP_TTL_HOURS = int(os.getenv("HELP_TTL_HOURS", "12"))
 ADMIN_SESSION_MAX_AGE_SECONDS = 30 * 24 * 3600
@@ -51,12 +51,8 @@ with engine.begin() as conn:
       zone TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL
     )
     """))
-    conn.execute(text("""
-    CREATE TABLE IF NOT EXISTS staff_contacts (
-      staff_id TEXT PRIMARY KEY, phone_number TEXT NOT NULL,
-      updated_at REAL NOT NULL
-    )
-    """))
+    # 안전요원 전화번호는 더 이상 서버에 저장하지 않습니다.
+    conn.execute(text("DROP TABLE IF EXISTS staff_contacts"))
     conn.execute(text("""
     CREATE TABLE IF NOT EXISTS help_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT, participant_id TEXT NOT NULL,
@@ -88,7 +84,6 @@ class StaffIn(BaseModel):
 
 class StaffLoginIn(BaseModel):
     staff_id: str = Field(min_length=2, max_length=80)
-    phone_number: str = Field(min_length=8, max_length=20, pattern=r"^[0-9+() -]{8,20}$")
     access_code: str = Field(min_length=4, max_length=100)
 
 class StaffLocationIn(BaseModel):
@@ -180,10 +175,8 @@ def snapshot(grid_meters=10):
         people = conn.execute(text("SELECT participant_id,cell_id FROM participants ORDER BY participant_id")).mappings().all()
         helps = conn.execute(text("SELECT id,lat,lon,message,status,created_at FROM help_requests WHERE status='접수' ORDER BY created_at DESC")).mappings().all()
         staff = conn.execute(text("""
-          SELECT p.staff_id,p.lat,p.lon,p.zone,p.updated_at,
-                 COALESCE(c.phone_number,'') AS phone_number
+          SELECT p.staff_id,p.lat,p.lon,p.zone,p.updated_at
           FROM staff_positions p
-          LEFT JOIN staff_contacts c ON c.staff_id=p.staff_id
           ORDER BY p.staff_id
         """)).mappings().all()
     factor = grid_meters // BASE_GRID_METERS
@@ -205,7 +198,7 @@ def snapshot(grid_meters=10):
         cells.append({"lat":lat, "lon":lon, "count":count, "updated_at":now})
 
     # 참여자 ID는 응답에 포함하지 않습니다. 선택된 격자 안에 임의의 익명 표시점을 배치합니다.
-    # 원본 GPS 좌표는 저장하거나 반환하지 않으며, 5명 미만 격자는 점도 모두 숨깁니다.
+    # 원본 GPS 좌표는 저장하거나 반환하지 않습니다. 선택된 격자 안에 익명 표시점을 배치합니다.
     visitor_dots = []
     for person in people:
         parts = str(person["cell_id"]).split(":")
@@ -393,7 +386,6 @@ def clear_event_data(x_admin_password: Optional[str] = Header(default=None), adm
         conn.execute(text("DELETE FROM cells"))
         conn.execute(text("DELETE FROM help_requests"))
         conn.execute(text("DELETE FROM staff_positions"))
-        conn.execute(text("DELETE FROM staff_contacts"))
     return {"ok":True}
 
 @app.get("/qr/visitor.png")
