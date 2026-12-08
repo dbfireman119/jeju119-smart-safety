@@ -1,7 +1,7 @@
-import os, math, time, secrets, asyncio, hashlib
+import os, math, time, secrets, asyncio, hashlib, hmac
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header, Query
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header, Query, Cookie, Response
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -24,6 +24,7 @@ BASE_GRID_METERS = 10
 MIN_CELL_DISPLAY_COUNT = 5
 LOCATION_TTL_SECONDS = int(os.getenv("LOCATION_TTL_SECONDS", "180"))
 HELP_TTL_HOURS = int(os.getenv("HELP_TTL_HOURS", "12"))
+ADMIN_SESSION_MAX_AGE_SECONDS = 30 * 24 * 3600
 STAFF_ACCESS_CODE = os.getenv("STAFF_ACCESS_CODE", "CHANGE_ME_STAFF_CODE")
 STAFF_TTL_SECONDS = int(os.getenv("STAFF_TTL_SECONDS", "180"))
 staff_tokens = {}
@@ -63,6 +64,9 @@ with engine.begin() as conn:
       status TEXT NOT NULL DEFAULT '접수', created_at REAL NOT NULL
     )
     """))
+
+class AdminLoginIn(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
 
 class LocationIn(BaseModel):
     participant_id: str = Field(min_length=8, max_length=80)
@@ -107,11 +111,39 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 
-def require_admin(password: Optional[str]):
+def make_admin_session_token():
+    issued_at = str(int(time.time()))
+    signature = hmac.new(
+        ADMIN_PASSWORD.encode("utf-8"),
+        f"jeju119-admin-session:{issued_at}".encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()
+    return f"{issued_at}.{signature}"
+
+def valid_admin_session(token: Optional[str]):
+    if not token or not ADMIN_PASSWORD or ADMIN_PASSWORD == "CHANGE_ME_BEFORE_DEPLOY":
+        return False
+    try:
+        issued_text, supplied_signature = token.split(".", 1)
+        issued_at = int(issued_text)
+    except (ValueError, AttributeError):
+        return False
+    now = int(time.time())
+    if issued_at > now + 30 or now - issued_at > ADMIN_SESSION_MAX_AGE_SECONDS:
+        return False
+    expected_signature = hmac.new(
+        ADMIN_PASSWORD.encode("utf-8"),
+        f"jeju119-admin-session:{issued_text}".encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()
+    return secrets.compare_digest(supplied_signature, expected_signature)
+
+def require_admin(password: Optional[str], session_token: Optional[str] = None):
     if not ADMIN_PASSWORD or ADMIN_PASSWORD == "CHANGE_ME_BEFORE_DEPLOY":
         raise HTTPException(503, "관리자 비밀번호를 서버 환경변수 ADMIN_PASSWORD로 설정해야 합니다.")
-    if not password or not secrets.compare_digest(password, ADMIN_PASSWORD):
-        raise HTTPException(401, "관리자 인증에 실패했습니다.")
+    password_ok = bool(password) and secrets.compare_digest(password, ADMIN_PASSWORD)
+    if not password_ok and not valid_admin_session(session_token):
+        raise HTTPException(401, "관리자 인증이 필요합니다. 다시 로그인해 주세요.")
 
 def cell_for(lat, lon):
     y = (lat - EVENT_LAT) * 111320
@@ -304,14 +336,49 @@ def staff_logout(authorization: Optional[str] = Header(default=None)):
             conn.execute(text("DELETE FROM staff_positions WHERE staff_id=:id"), {"id":session["staff_id"]})
     return {"ok":True}
 
+@app.post("/api/admin/login")
+def admin_login(data: AdminLoginIn, response: Response):
+    require_admin(data.password)
+    response.set_cookie(
+        key="admin_session",
+        value=make_admin_session_token(),
+        max_age=ADMIN_SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/"
+    )
+    return {"ok": True, "expires_in": ADMIN_SESSION_MAX_AGE_SECONDS}
+
+@app.get("/api/admin/session")
+def admin_session_status(admin_session: Optional[str] = Cookie(default=None)):
+    if not valid_admin_session(admin_session):
+        raise HTTPException(401, "관리자 로그인이 필요합니다.")
+    return {"authenticated": True}
+
+@app.post("/api/admin/logout")
+def admin_logout(response: Response):
+    response.delete_cookie(
+        key="admin_session",
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="strict"
+    )
+    return {"ok": True}
+
 @app.get("/api/admin/snapshot")
-def admin_snapshot(grid_meters: int = Query(default=10), x_admin_password: Optional[str] = Header(default=None)):
-    require_admin(x_admin_password)
+def admin_snapshot(
+    grid_meters: int = Query(default=10),
+    x_admin_password: Optional[str] = Header(default=None),
+    admin_session: Optional[str] = Cookie(default=None)
+):
+    require_admin(x_admin_password, admin_session)
     return snapshot(grid_meters)
 
 @app.post("/api/admin/help/{request_id}/resolve")
-async def resolve_help(request_id: int, x_admin_password: Optional[str] = Header(default=None)):
-    require_admin(x_admin_password)
+async def resolve_help(request_id: int, x_admin_password: Optional[str] = Header(default=None), admin_session: Optional[str] = Cookie(default=None)):
+    require_admin(x_admin_password, admin_session)
     with engine.begin() as conn:
         res = conn.execute(text("UPDATE help_requests SET status='조치완료' WHERE id=:id AND status='접수'"), {"id":request_id})
         if res.rowcount == 0: raise HTTPException(404, "요청을 찾을 수 없습니다.")
@@ -319,8 +386,8 @@ async def resolve_help(request_id: int, x_admin_password: Optional[str] = Header
     return {"ok":True}
 
 @app.post("/api/admin/clear")
-def clear_event_data(x_admin_password: Optional[str] = Header(default=None)):
-    require_admin(x_admin_password)
+def clear_event_data(x_admin_password: Optional[str] = Header(default=None), admin_session: Optional[str] = Cookie(default=None)):
+    require_admin(x_admin_password, admin_session)
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM participants"))
         conn.execute(text("DELETE FROM cells"))
@@ -351,7 +418,7 @@ async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
     try:
         auth = await ws.receive_json()
-        require_admin(auth.get("password") if isinstance(auth, dict) else None)
+        require_admin(auth.get("password") if isinstance(auth, dict) else None, ws.cookies.get("admin_session"))
         manager.connections.add(ws)
         await ws.send_json({"type":"update","data":snapshot()})
         while True:
