@@ -1,4 +1,4 @@
-import os, math, time, secrets, asyncio
+import os, math, time, secrets, asyncio, hashlib
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header, Query
@@ -145,6 +145,7 @@ def snapshot(grid_meters=10):
     now = time.time()
     with engine.begin() as conn:
         rows = conn.execute(text("SELECT cell_id, COUNT(*) AS n FROM participants GROUP BY cell_id")).mappings().all()
+        people = conn.execute(text("SELECT participant_id,cell_id FROM participants ORDER BY participant_id")).mappings().all()
         helps = conn.execute(text("SELECT id,lat,lon,message,status,created_at FROM help_requests WHERE status='접수' ORDER BY created_at DESC")).mappings().all()
         staff = conn.execute(text("""
           SELECT p.staff_id,p.lat,p.lon,p.zone,p.updated_at,
@@ -163,12 +164,37 @@ def snapshot(grid_meters=10):
         ax, ay = math.floor(gx / factor), math.floor(gy / factor)
         aggregate[(ax, ay)] = aggregate.get((ax, ay), 0) + int(r["n"])
     cells = []
+    visible_groups = {}
     for (gx, gy), count in aggregate.items():
         if count < MIN_CELL_DISPLAY_COUNT:
             continue
+        visible_groups[(gx, gy)] = count
         lat, lon = cell_center(gx, gy, grid_meters)
         cells.append({"lat":lat, "lon":lon, "count":count, "updated_at":now})
-    return {"event": EVENT_NAME, "cells":cells, "help_requests":[dict(h) for h in helps], "staff":[dict(x) for x in staff],
+
+    # 참여자 ID는 응답에 포함하지 않습니다. 선택된 격자 안에 임의의 익명 표시점을 배치합니다.
+    # 원본 GPS 좌표는 저장하거나 반환하지 않으며, 5명 미만 격자는 점도 모두 숨깁니다.
+    visitor_dots = []
+    for person in people:
+        parts = str(person["cell_id"]).split(":")
+        if len(parts) != 3 or parts[0] != "10":
+            continue
+        base_x, base_y = int(parts[1]), int(parts[2])
+        group_x, group_y = math.floor(base_x / factor), math.floor(base_y / factor)
+        group_count = visible_groups.get((group_x, group_y), 0)
+        if group_count < MIN_CELL_DISPLAY_COUNT:
+            continue
+
+        seed = f"{person['participant_id']}|{grid_meters}|{group_x}|{group_y}".encode("utf-8")
+        digest = hashlib.sha256(seed).digest()
+        offset_x = 0.1 + (int.from_bytes(digest[0:4], "big") / 4294967295) * 0.8
+        offset_y = 0.1 + (int.from_bytes(digest[4:8], "big") / 4294967295) * 0.8
+        lat = EVENT_LAT + ((group_y + offset_y) * grid_meters) / 111320
+        lon = EVENT_LON + ((group_x + offset_x) * grid_meters) / (111320 * math.cos(math.radians(EVENT_LAT)))
+        visitor_dots.append({"lat":lat, "lon":lon, "cell_count":group_count})
+
+    return {"event": EVENT_NAME, "cells":cells, "visitor_dots":visitor_dots,
+            "help_requests":[dict(h) for h in helps], "staff":[dict(x) for x in staff],
             "active_participants":sum(int(r["n"]) for r in rows), "server_time":now,
             "grid_meters":grid_meters, "ttl_seconds":LOCATION_TTL_SECONDS,
             "min_cell_display_count":MIN_CELL_DISPLAY_COUNT}
@@ -321,9 +347,18 @@ def make_qr(path):
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    await manager.connect(ws)
+    # 지도 점·안전요원 연락처·도움 요청 위치는 관리자에게만 전달합니다.
+    await ws.accept()
     try:
+        auth = await ws.receive_json()
+        require_admin(auth.get("password") if isinstance(auth, dict) else None)
+        manager.connections.add(ws)
         await ws.send_json({"type":"update","data":snapshot()})
-        while True: await ws.receive_text()
+        while True:
+            await ws.receive_text()
+    except HTTPException:
+        await ws.close(code=4401)
     except WebSocketDisconnect:
+        pass
+    finally:
         manager.disconnect(ws)
