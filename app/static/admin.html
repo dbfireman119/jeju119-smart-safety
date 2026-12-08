@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JEJU 119 현장 관리자</title><style>
-*{box-sizing:border-box}body{margin:0;background:#eef2f6;font-family:system-ui,sans-serif;color:#142238}.head{background:#10243a;color:white;padding:12px 18px;display:flex;justify-content:space-between;align-items:center}.head small{color:#cbd5e1}.wrap{padding:12px;max-width:1600px;margin:auto}.panel{background:white;padding:13px;border-radius:13px;margin-bottom:11px;box-shadow:0 2px 10px #10243a12}.loginrow{display:flex;gap:8px;align-items:center}.loginrow input{flex:1;min-width:0;padding:11px;border:1px solid #ccd5e1;border-radius:8px}.btn{padding:11px 15px;border:0;border-radius:8px;background:#155eef;color:white;font-weight:700;cursor:pointer}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#f4f7fb;border-radius:10px;padding:11px}.num{font-size:25px;font-weight:800}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:11px}#map{height:calc(100vh - 300px);min-height:430px;border-radius:10px}.overview-wrap{background:#f8fafc;border:1px solid #dbe3ed;border-radius:10px;padding:9px;margin-bottom:10px}.overview-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}.overview-map{height:250px;border-radius:8px;overflow:hidden;cursor:crosshair}.overview-note{font-size:11px;color:#64748b;margin-top:6px}.muted{font-size:12px;color:#64748b}.maptools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0}.gridbtn{padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#142238;font-weight:800;cursor:pointer}.gridbtn.active{background:#155eef;color:#fff;border-color:#155eef}#map{cursor:grab;touch-action:pan-x pan-y}#map:active{cursor:grabbing}.legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:13px}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}.qrgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qr{border:1px solid #e2e8f0;border-radius:10px;padding:8px;text-align:center}.qr img{width:100%;max-width:120px}.qr b{display:block;font-size:13px}.help{background:#fff5f5;border-left:4px solid #dc2626;padding:9px;margin:7px 0;border-radius:7px}.staff{background:#f0fdf4;border-left:4px solid #16a34a;padding:9px;margin:7px 0;border-radius:7px}.visitor{background:#eff6ff;border-left:4px solid #2563eb;padding:9px;margin:7px 0;border-radius:7px}.hidden{display:none}@media(max-width:850px){.layout{grid-template-columns:1fr}#map{height:55vh;min-height:360px}.overview-map{height:220px}.stats{grid-template-columns:repeat(2,1fr)}}
-</style></head><body><div class="head"><div><b>JEJU 119 SMART SAFETY · 현장 관리자 모드</b><br><small>제주 성산일출축제 · PC / 태블릿 통합 운영</small></div><small id="clock"></small></div><div class="wrap"><div class="panel"><div class="loginrow"><input id="pw" type="password" placeholder="관리자 비밀번호"><button class="btn" onclick="login()">관리자 접속</button><span id="loginmsg" class="muted"></span></div></div>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;font-family:system-ui,sans-serif;color:#142238}.head{background:#10243a;color:white;padding:12px 18px;display:flex;justify-content:space-between;align-items:center}.head small{color:#cbd5e1}.wrap{padding:12px;max-width:1600px;margin:auto}.panel{background:white;padding:13px;border-radius:13px;margin-bottom:11px;box-shadow:0 2px 10px #10243a12}.loginrow{display:flex;gap:8px;align-items:center}.loginrow input{flex:1;min-width:0;padding:11px;border:1px solid #ccd5e1;border-radius:8px}.login-status{font-size:13px;font-weight:800;color:#15803d;white-space:nowrap}.logout-btn{padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer}.btn{padding:11px 15px;border:0;border-radius:8px;background:#155eef;color:white;font-weight:700;cursor:pointer}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#f4f7fb;border-radius:10px;padding:11px}.num{font-size:25px;font-weight:800}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:11px}#map{height:calc(100vh - 300px);min-height:430px;border-radius:10px}.overview-wrap{background:#f8fafc;border:1px solid #dbe3ed;border-radius:10px;padding:9px;margin-bottom:10px}.overview-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}.overview-map{height:250px;border-radius:8px;overflow:hidden;cursor:crosshair}.overview-note{font-size:11px;color:#64748b;margin-top:6px}.muted{font-size:12px;color:#64748b}.maptools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0}.gridbtn{padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#142238;font-weight:800;cursor:pointer}.gridbtn.active{background:#155eef;color:#fff;border-color:#155eef}#map{cursor:grab;touch-action:pan-x pan-y}#map:active{cursor:grabbing}.legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:13px}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}.qrgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qr{border:1px solid #e2e8f0;border-radius:10px;padding:8px;text-align:center}.qr img{width:100%;max-width:120px}.qr b{display:block;font-size:13px}.help{background:#fff5f5;border-left:4px solid #dc2626;padding:9px;margin:7px 0;border-radius:7px}.staff{background:#f0fdf4;border-left:4px solid #16a34a;padding:9px;margin:7px 0;border-radius:7px}.visitor{background:#eff6ff;border-left:4px solid #2563eb;padding:9px;margin:7px 0;border-radius:7px}.hidden{display:none}@media(max-width:850px){.layout{grid-template-columns:1fr}#map{height:55vh;min-height:360px}.overview-map{height:220px}.stats{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><div class="head"><div><b>JEJU 119 SMART SAFETY · 현장 관리자 모드</b><br><small>제주 성산일출축제 · PC / 태블릿 통합 운영</small></div><small id="clock"></small></div><div class="wrap"><div class="panel"><div class="loginrow"><input id="pw" type="password" placeholder="관리자 비밀번호"><button class="btn" id="loginBtn" onclick="login()">관리자 접속</button><span id="loginmsg" class="login-status"></span><button class="logout-btn" id="logoutBtn" onclick="logout()" style="display:none">로그아웃</button></div></div>
 <div id="dashboard" class="hidden"><div class="panel stats"><div class="stat">관람객 위치 참여<div class="num" id="count">0</div><div class="muted">익명 집계 인원</div></div><div class="stat">밀집 구역<div class="num" id="zones">0</div></div><div class="stat">현장 안전요원<div class="num" id="staffcount">0</div></div><div class="stat">긴급 도움 요청<div class="num" id="helps">0</div></div></div>
 <div class="layout"><div class="panel"><b>실시간 행사장 지도</b><div class="legend"><span><i class="dot" style="background:#2563eb"></i>관람객 익명 표시 점</span><span><i class="dot" style="background:#16a34a"></i>안전요원</span><span><i class="dot" style="background:#dc2626"></i>긴급 도움 요청</span><span><i class="dot" style="background:#f59e0b"></i>밀집 주의 격자</span></div><div class="muted">동의한 관람객은 1명당 점 1개로 표시하며, 점은 선택 격자 안에 임의 배치한 익명 표시 위치입니다. 실제 GPS 좌표나 개인 식별정보는 표시하지 않습니다. 안전요원은 초록색, 긴급 도움 요청은 빨간색으로 표시합니다.</div><div class="maptools"><b>지도 종류</b><button class="gridbtn active" id="naverNormalBtn" onclick="setMapType('normal')">일반지도</button><button class="gridbtn" id="naverSatelliteBtn" onclick="setMapType('satellite')">위성지도</button><b style="margin-left:8px">메인 지도 격자</b><button class="gridbtn active" data-grid="0" onclick="setGrid(0)">격자 없음</button><button class="gridbtn" data-grid="10" onclick="setGrid(10)">10m</button><button class="gridbtn" data-grid="50" onclick="setGrid(50)">50m</button><button class="gridbtn" data-grid="100" onclick="setGrid(100)">100m</button><span class="muted" id="gridlabel">격자 표시 없음 · 집계 10m</span></div><div class="muted" id="mapApiStatus">네이버 지도 연결 준비 중…</div><div class="muted">지도를 마우스 또는 손가락으로 드래그해 이동할 수 있습니다. 두 손가락 확대·축소도 지원합니다. 5명 미만 격자는 개인정보 보호를 위해 점을 포함해 모두 숨깁니다.</div><div id="map"></div></div>
 <div>
@@ -8,20 +8,17 @@
   <div class="overview-wrap">
     <div class="overview-head"><b>행사장 전체 위치 안내</b></div>
     <div id="overviewMap" class="overview-map"></div>
-    <div class="overview-note">네이버 지도 기반 행사장 전체 보기입니다. 격자 없이 행사장 경계만 표시합니다. 원하는 위치를 클릭하면 큰 지도가 해당 지점으로 이동하며, 미니지도 드래그로도 위치를 조정할 수 있습니다.</div>
+    <div class="overview-note">네이버 지도 기반 행사장 전체 보기입니다. 격자와 경계선 없이 위치 안내용으로 사용합니다. 원하는 위치를 클릭하면 큰 지도가 해당 지점으로 이동하며, 미니지도 드래그로도 위치를 조정할 수 있습니다.</div>
   </div>
 </div>
 <div class="panel"><b>QR코드 관리</b><div class="qrgrid"><div class="qr"><b>관람객용 QR</b><img src="/qr/visitor.png" alt="관람객 QR"><div class="muted">위치 동의·밀집도 참여</div></div><div class="qr"><b>안전요원용 QR</b><img src="/qr/staff.png" alt="안전요원 QR"><div class="muted">인증·개별 위치 제공</div></div></div><p class="muted">인쇄 전 실제 휴대전화로 QR 접속 시험을 하세요.</p></div>
 <div class="panel"><b>현장 안전요원 · 원터치 전화 연결</b><p class="muted">관리자 기기에서 안전요원별 전화번호를 등록하면 이름 옆 전화 버튼을 터치해 바로 통화할 수 있습니다. 번호는 이 관리자 기기의 브라우저에만 저장됩니다.</p><div id="stafflist" class="muted">접속 중인 안전요원 없음</div></div><div class="panel"><b>긴급 도움 요청</b><div id="helplist" class="muted">미처리 요청 없음</div></div><div class="panel"><b>관람객 밀집 구역</b><div id="celllist" class="muted">수신 대기</div></div></div></div>
 <div class="panel muted">운영 주의: 이 화면은 위치정보 동의자와 접속 중인 안전요원만 표시합니다. 전체 관람객 수가 아니며 GPS·통신 장애 시 누락될 수 있습니다. 실제 현장 지휘의 유일한 수단으로 사용하지 마세요.</div></div></div>
 <script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=__NAVER_MAPS_CLIENT_ID__"></script><script>
-let password='',map=null,overviewMap=null,layers=[],mainGridLayers=[],socket=null,selectedGrid=10,gridDisplaySize=0,overviewBoundary=null,gridDrawTimer=null;
+let map=null,overviewMap=null,layers=[],mainGridLayers=[],socket=null,selectedGrid=10,gridDisplaySize=0,gridDrawTimer=null,authenticated=false;
 const center=[33.4585,126.9408];
-// 행사장 전체 범위는 실제 행사장 도면에 맞춰 운영 전에 확정해야 합니다.
-const EVENT_HALF_SIZE_M=600;
 const METERS_PER_DEG_LAT=111320;
 const cosLat=Math.cos(center[0]*Math.PI/180);
-let eventBounds=null;
 document.getElementById('clock').textContent=new Date().toLocaleString();
 setInterval(()=>document.getElementById('clock').textContent=new Date().toLocaleString(),1000);
 
@@ -29,20 +26,58 @@ window.navermap_authFailure=function(){
   const el=document.getElementById('mapApiStatus');
   if(el)el.textContent='네이버 지도 인증 실패: Client ID와 등록된 서비스 URL을 확인해 주세요.';
 };
-function login(){
-  password=document.getElementById('pw').value;
-  fetch('/api/admin/snapshot',{headers:{'X-Admin-Password':password}})
-    .then(r=>{if(!r.ok)throw Error('인증 실패 또는 서버 설정 확인');return r.json()})
-    .then(d=>{
-      document.getElementById('dashboard').classList.remove('hidden');
-      document.getElementById('loginmsg').textContent='접속됨';
-      if(!window.naver||!naver.maps){
-        document.getElementById('mapApiStatus').textContent='네이버 지도 API를 불러오지 못했습니다. Client ID 및 서비스 URL을 확인해 주세요.';
-        throw Error('네이버 지도 API 연결 실패');
-      }
-      initMap();render(d);connect();
-    })
-    .catch(e=>document.getElementById('loginmsg').textContent=e.message)
+function setLoginState(isLoggedIn){
+  document.getElementById('pw').style.display=isLoggedIn?'none':'';
+  document.getElementById('loginBtn').style.display=isLoggedIn?'none':'';
+  document.getElementById('logoutBtn').style.display=isLoggedIn?'inline-flex':'none';
+  document.getElementById('loginmsg').textContent=isLoggedIn?'접속됨':'';
+  document.getElementById('dashboard').classList.toggle('hidden',!isLoggedIn);
+}
+async function loadDashboard(){
+  const r=await fetch('/api/admin/snapshot?grid_meters='+selectedGrid);
+  if(!r.ok)throw Error('관리자 인증이 만료되었습니다. 다시 로그인해 주세요.');
+  const d=await r.json();
+  if(!window.naver||!naver.maps){
+    document.getElementById('mapApiStatus').textContent='네이버 지도 API를 불러오지 못했습니다. Client ID 및 서비스 URL을 확인해 주세요.';
+    throw Error('네이버 지도 API 연결 실패');
+  }
+  authenticated=true;
+  setLoginState(true);
+  initMap();render(d);connect();
+}
+async function login(){
+  const password=document.getElementById('pw').value;
+  const msg=document.getElementById('loginmsg');
+  try{
+    const r=await fetch('/api/admin/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({password})
+    });
+    if(!r.ok){
+      const data=await r.json().catch(()=>({}));
+      throw Error(data.detail||'관리자 인증에 실패했습니다.');
+    }
+    await loadDashboard();
+  }catch(e){
+    msg.textContent=e.message;
+    msg.style.color='#dc2626';
+  }
+}
+async function restoreAdminSession(){
+  try{
+    const r=await fetch('/api/admin/session');
+    if(r.ok)await loadDashboard();
+  }catch(e){
+    // 세션이 없거나 네트워크가 연결되지 않으면 로그인 화면을 유지합니다.
+  }
+}
+async function logout(){
+  authenticated=false;
+  if(socket){const current=socket;socket=null;current.close();}
+  await fetch('/api/admin/logout',{method:'POST'}).catch(()=>{});
+  setLoginState(false);
+  document.getElementById('pw').value='';
 }
 document.getElementById('pw').addEventListener('keydown',function(e){
   if(e.key==='Enter'){
@@ -52,10 +87,6 @@ document.getElementById('pw').addEventListener('keydown',function(e){
 });
 function initMap(){
   if(map)return;
-  eventBounds=new naver.maps.LatLngBounds(
-    new naver.maps.LatLng(center[0]-EVENT_HALF_SIZE_M/METERS_PER_DEG_LAT,center[1]-EVENT_HALF_SIZE_M/(METERS_PER_DEG_LAT*cosLat)),
-    new naver.maps.LatLng(center[0]+EVENT_HALF_SIZE_M/METERS_PER_DEG_LAT,center[1]+EVENT_HALF_SIZE_M/(METERS_PER_DEG_LAT*cosLat))
-  );
   map=new naver.maps.Map('map',{
     center:new naver.maps.LatLng(center[0],center[1]),
     zoom:18,
@@ -82,15 +113,6 @@ function initMap(){
     pinchZoom:true,
     scrollWheel:false,
     keyboardShortcuts:false
-  });
-  overviewBoundary=new naver.maps.Rectangle({
-    map:overviewMap,
-    bounds:eventBounds,
-    strokeColor:'#64748b',
-    strokeOpacity:0.75,
-    strokeWeight:1,
-    fillColor:'#64748b',
-    fillOpacity:0.015
   });
   naver.maps.Event.addListener(overviewMap,'click',function(e){
     // 미니지도는 격자 없이 위치 안내용으로 사용합니다.
@@ -198,7 +220,8 @@ d.help_requests.forEach(h=>{let x=new naver.maps.Marker({map:map,position:new na
 const stafflist=document.getElementById('stafflist');stafflist.innerHTML='';if(!d.staff.length)stafflist.textContent='접속 중인 안전요원 없음';d.staff.forEach(s=>{let el=document.createElement('div');el.className='staff';el.style.marginBottom='9px';let title=document.createElement('div');title.textContent=s.staff_id+' · '+(s.zone||'구역 미지정')+' · '+new Date(s.updated_at*1000).toLocaleTimeString();title.style.fontWeight='700';el.appendChild(title);let row=document.createElement('div');row.style.display='flex';row.style.gap='8px';row.style.alignItems='center';row.style.marginTop='7px';let phone=document.createElement('span');phone.textContent=s.phone_number||'전화번호 미등록';phone.style.cssText='min-width:0;flex:1;font-size:13px;color:#475569';let call=document.createElement('a');call.className='btn';call.textContent='전화 연결';call.style.cssText='text-decoration:none;display:inline-flex;align-items:center;background:#087443';call.href=s.phone_number?'tel:'+s.phone_number.replace(/[^0-9+]/g,''):'#';call.onclick=e=>{if(!s.phone_number){e.preventDefault();alert('안전요원이 QR 입장 시 전화번호를 등록해야 합니다.')}};row.append(phone,call);el.appendChild(row);stafflist.appendChild(el)});const helplist=document.getElementById('helplist');helplist.innerHTML='';if(!d.help_requests.length)helplist.textContent='미처리 요청 없음';d.help_requests.forEach(h=>{let el=document.createElement('div');el.className='help';el.textContent='#'+h.id+' · '+h.message;let b=document.createElement('button');b.className='btn';b.textContent='조치 완료';b.onclick=()=>resolve(h.id);el.appendChild(b);helplist.appendChild(el)});
 const celllist=document.getElementById('celllist');celllist.innerHTML='';if(!d.cells.length)celllist.textContent='관람객 위치 수신 대기';d.cells.slice().sort((a,b)=>b.count-a.count).forEach(c=>{let el=document.createElement('div');el.className='visitor';el.textContent='구역 참여 '+c.count+'명';celllist.appendChild(el)})}
 function esc(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function connect(){if(socket)socket.close();socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');socket.onopen=()=>socket.send(JSON.stringify({type:'admin_auth',password:password}));socket.onmessage=e=>{let x=JSON.parse(e.data);if(x.type==='update')render(x.data)};socket.onclose=()=>setTimeout(connect,3000)}
+function connect(){if(socket)socket.close();socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');socket.onopen=()=>{if(!authenticated){socket.close();return;}socket.send(JSON.stringify({type:'admin_auth'}));};socket.onmessage=e=>{let x=JSON.parse(e.data);if(x.type==='update')render(x.data)};socket.onclose=()=>{if(authenticated)setTimeout(connect,3000);};}
 function setGrid(m){gridDisplaySize=m;if(m>0)selectedGrid=m;document.querySelectorAll('.gridbtn[data-grid]').forEach(b=>b.classList.toggle('active',Number(b.dataset.grid)===m));drawMainGrid();updateGridLabel();if(m>0)refresh()}
-async function resolve(id){await fetch('/api/admin/help/'+id+'/resolve',{method:'POST',headers:{'X-Admin-Password':password}});refresh()}async function refresh(){let r=await fetch('/api/admin/snapshot?grid_meters='+selectedGrid,{headers:{'X-Admin-Password':password}});if(r.ok)render(await r.json())}
+async function resolve(id){await fetch('/api/admin/help/'+id+'/resolve',{method:'POST'});refresh()}async function refresh(){let r=await fetch('/api/admin/snapshot?grid_meters='+selectedGrid);if(r.ok)render(await r.json());else if(r.status===401){authenticated=false;setLoginState(false);}}
+restoreAdminSession();
 </script></body></html>
