@@ -123,6 +123,10 @@ function initMap(){
     map.setZoom(Math.max(map.getZoom(),17));
     // 미니지도 클릭 시 지도 중앙에 안내 문구를 띄우지 않습니다.
   });
+  naver.maps.Event.addListener(map,'click',function(){
+    // 지도 빈 영역이나 다른 구역을 누르면 기존 정보창을 닫습니다.
+    if(mapInfoWindow)mapInfoWindow.close();
+  });
   naver.maps.Event.addListener(map,'bounds_changed',scheduleMainGridDraw);
   naver.maps.Event.addListener(map,'idle',drawMainGrid);
   drawMainGrid();
@@ -231,10 +235,7 @@ const dotThreshold=Math.max(12,30*Math.pow(d.grid_meters/50,2));
       anchor:new naver.maps.Point(4,4)
     }
   });
-  naver.maps.Event.addListener(marker,'click',()=>showMapInfo(
-    v.lat,v.lon,
-    '익명 관람객 표시 · '+d.grid_meters+'m 격자 안의 임의 위치 · 해당 격자 참여자 '+v.cell_count+'명'
-  ));
+  // 관람객 익명 점은 클릭해도 정보창을 열지 않습니다.
   layers.push(marker);
 });
 d.staff.forEach(s=>{let x=new naver.maps.Marker({map:map,position:new naver.maps.LatLng(s.lat,s.lon),title:'안전요원 '+s.staff_id,icon:{content:'<div style="width:18px;height:18px;border-radius:50%;background:#16a34a;border:3px solid #065f46;box-shadow:0 1px 5px #0006"></div>',anchor:new naver.maps.Point(9,9)}});naver.maps.Event.addListener(x,'click',()=>showMapInfo(s.lat,s.lon,'안전요원 '+s.staff_id+' · 담당 구역: '+(s.zone||'미지정')+' · 전화: '+(getSavedStaffPhone(s.staff_id)||'미등록')+' · 최근 수신: '+new Date(s.updated_at*1000).toLocaleTimeString()));layers.push(x)});
