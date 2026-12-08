@@ -2,8 +2,58 @@
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;font-family:system-ui,sans-serif;color:#142238}.head{background:#087443;color:white;padding:20px}.wrap{max-width:560px;margin:auto;padding:16px}.card{background:white;border-radius:15px;padding:20px;margin:14px 0;box-shadow:0 2px 12px #10243a12}input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;margin:7px 0 12px;font-size:16px}button{width:100%;padding:14px;border:0;border-radius:10px;background:#087443;color:white;font-weight:700;margin-top:8px;font-size:16px}.stop{background:#475569}.muted{font-size:13px;color:#64748b;line-height:1.6}.status{padding:12px;background:#ecfdf5;border-radius:9px;margin-top:12px}
 </style></head><body><div class="head"><b>JEJU 119 · 안전요원 전용</b><div>성산일출축제 현장 안전관리</div></div><div class="wrap"><div class="card"><h2>안전요원 인증</h2><label>안전요원 식별번호</label><input id="sid" placeholder="예: STAFF-01" autocomplete="username"><label>현장 접속 코드</label><input id="code" type="password" placeholder="관리자에게 받은 접속 코드"><button id="login">인증 및 위치 제공 시작</button><div id="status" class="status">인증 전입니다.</div><p class="muted">안전요원 인증 화면에서는 전화번호를 수집하지 않습니다. 연락처는 필요한 경우 관리자 화면에서 별도로 등록합니다.</p></div><div class="card"><h3>현장 배치 정보</h3><label>현재 담당 구역(선택)</label><input id="zone" placeholder="예: 주무대 동측 출입구"><button id="update">현재 위치 및 구역 갱신</button><button id="logout" class="stop">위치 제공 중단 및 로그아웃</button><p class="muted">안전요원 위치는 관리자 화면에 초록색으로 표시됩니다. 브라우저가 백그라운드에 있거나 화면이 꺼지면 위치 갱신이 중단될 수 있습니다.</p></div></div><script>
 let token='',watch=null,staffId='';const status=document.getElementById('status');function say(x){status.textContent=x}
-async function send(pos){if(!token)return;let r=await fetch('/api/staff/location',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({staff_id:staffId,lat:pos.coords.latitude,lon:pos.coords.longitude,zone:document.getElementById('zone').value})});if(!r.ok){say('인증 또는 위치 전송 오류. 다시 로그인해 주세요.');return}say('위치 전송 중 · '+new Date().toLocaleTimeString())}
-document.getElementById('login').onclick=async()=>{staffId=document.getElementById('sid').value.trim();let access_code=document.getElementById('code').value;if(!staffId||!access_code){say('안전요원 식별번호와 접속 코드를 입력해 주세요.');return}let r=await fetch('/api/staff/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({staff_id:staffId,access_code})});let j=await r.json();if(!r.ok){say(j.detail||'인증 실패');return}token=j.token;if(!navigator.geolocation){say('GPS를 지원하지 않는 브라우저입니다.');return}watch=navigator.geolocation.watchPosition(send,e=>say('위치 확인 실패: '+e.message),{enableHighAccuracy:true,maximumAge:10000,timeout:20000});say('인증 완료. 안전요원 위치를 전송합니다.')};
+function readableApiError(data){
+  const detail=data&&data.detail;
+  if(typeof detail==='string')return detail;
+  if(Array.isArray(detail)){
+    const staffIdIssue=detail.find(item=>Array.isArray(item.loc)&&item.loc.includes('staff_id'));
+    if(staffIdIssue)return '안전요원 식별번호를 확인해 주세요. 한 글자 이상 입력하면 됩니다.';
+    const codeIssue=detail.find(item=>Array.isArray(item.loc)&&item.loc.includes('access_code'));
+    if(codeIssue)return '현장 접속 코드를 확인해 주세요. 접속 코드는 4자 이상이어야 합니다.';
+    return detail.map(item=>item&&item.msg?item.msg:'입력값을 확인해 주세요.').join(' / ');
+  }
+  if(detail&&typeof detail==='object')return detail.message||JSON.stringify(detail);
+  return '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}
+async function send(pos){
+  if(!token)return;
+  try{
+    const r=await fetch('/api/staff/location',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body:JSON.stringify({staff_id:staffId,lat:pos.coords.latitude,lon:pos.coords.longitude,zone:document.getElementById('zone').value})
+    });
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){say(readableApiError(j));return;}
+    say('위치 전송 중 · '+new Date().toLocaleTimeString());
+  }catch(error){
+    say('위치 전송 중 네트워크 오류가 발생했습니다. 통신 상태를 확인해 주세요.');
+  }
+}
+document.getElementById('login').onclick=async()=>{
+  staffId=document.getElementById('sid').value.trim();
+  const access_code=document.getElementById('code').value;
+  if(!staffId||!access_code){say('안전요원 식별번호와 접속 코드를 입력해 주세요.');return;}
+  if(!navigator.geolocation){say('GPS를 지원하지 않는 브라우저입니다.');return;}
+  try{
+    const r=await fetch('/api/staff/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({staff_id:staffId,access_code})
+    });
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){say(readableApiError(j));return;}
+    token=j.token;
+    watch=navigator.geolocation.watchPosition(
+      send,
+      error=>say('위치 확인 실패: '+(error&&error.message?error.message:'휴대전화 위치 권한과 GPS 상태를 확인해 주세요.')),
+      {enableHighAccuracy:true,maximumAge:10000,timeout:20000}
+    );
+    say('인증 완료. 안전요원 위치를 전송합니다.');
+  }catch(error){
+    say('서버에 접속하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+  }
+};
 document.getElementById('update').onclick=()=>{if(!token){say('먼저 인증해 주세요.');return}navigator.geolocation.getCurrentPosition(send,e=>say(e.message),{enableHighAccuracy:true,timeout:20000})};
 document.getElementById('logout').onclick=async()=>{if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;if(token)await fetch('/api/staff/logout',{method:'POST',headers:{'Authorization':'Bearer '+token}});token='';say('위치 제공을 중단하고 로그아웃했습니다.')};
 </script></body></html>
