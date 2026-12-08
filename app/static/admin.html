@@ -121,7 +121,7 @@ function initMap(){
     const p=gridDisplaySize>0?snapToSelectedCell(e.coord.lat(),e.coord.lng()):{lat:e.coord.lat(),lon:e.coord.lng()};
     map.setCenter(new naver.maps.LatLng(p.lat,p.lon));
     map.setZoom(Math.max(map.getZoom(),17));
-    showMapInfo(p.lat,p.lon,gridDisplaySize>0?gridDisplaySize+'m 격자 위치로 이동':'선택한 위치로 이동');
+    // 미니지도 클릭 시 지도 중앙에 안내 문구를 띄우지 않습니다.
   });
   naver.maps.Event.addListener(map,'bounds_changed',scheduleMainGridDraw);
   naver.maps.Event.addListener(map,'idle',drawMainGrid);
@@ -132,6 +132,7 @@ function setMapType(type){
   if(!map)return;
   const id=type==='satellite'?naver.maps.MapTypeId.SATELLITE:naver.maps.MapTypeId.NORMAL;
   map.setMapTypeId(id);
+  drawMainGrid();
   document.getElementById('naverNormalBtn').classList.toggle('active',type==='normal');
   document.getElementById('naverSatelliteBtn').classList.toggle('active',type==='satellite');
 }
@@ -164,20 +165,24 @@ function drawMainGrid(){
   const west=center[1]+minX/(METERS_PER_DEG_LAT*cosLat);
   const east=center[1]+maxX/(METERS_PER_DEG_LAT*cosLat);
 
-  // 격자선은 메인지도에만 연한 회색·얇은 선으로 표시합니다.
-  const opacity=size===10?0.22:size===50?0.30:0.38;
+  // 위성지도에서는 배경 영상 위에서도 선이 구분되도록 회색과 투명도를 강화합니다.
+  const isSatellite=map.getMapTypeId()===naver.maps.MapTypeId.SATELLITE;
+  const opacity=isSatellite
+    ? (size===10?0.42:size===50?0.50:0.58)
+    : (size===10?0.22:size===50?0.30:0.38);
+  const lineColor=isSatellite?'#64748b':'#94a3b8';
   for(let x=minX;x<=maxX;x+=size){
     const lon=center[1]+x/(METERS_PER_DEG_LAT*cosLat);
     mainGridLayers.push(new naver.maps.Polyline({
       map:map,path:[new naver.maps.LatLng(south,lon),new naver.maps.LatLng(north,lon)],
-      strokeColor:'#94a3b8',strokeOpacity:opacity,strokeWeight:1,clickable:false
+      strokeColor:lineColor,strokeOpacity:opacity,strokeWeight:1,clickable:false
     }));
   }
   for(let y=minY;y<=maxY;y+=size){
     const lat=center[0]+y/METERS_PER_DEG_LAT;
     mainGridLayers.push(new naver.maps.Polyline({
       map:map,path:[new naver.maps.LatLng(lat,west),new naver.maps.LatLng(lat,east)],
-      strokeColor:'#94a3b8',strokeOpacity:opacity,strokeWeight:1,clickable:false
+      strokeColor:lineColor,strokeOpacity:opacity,strokeWeight:1,clickable:false
     }));
   }
 }
