@@ -8,7 +8,7 @@
   <div class="overview-wrap">
     <div class="overview-head"><b>행사장 전체 격자 바로가기</b><span class="muted" id="overviewGridLabel">10m 기준</span></div>
     <div id="overviewMap" class="overview-map"></div>
-    <div class="overview-note">네이버 지도 기반 행사장 전체 보기입니다. 원하는 구역을 터치하면 큰 지도가 이동하고, 큰 지도의 현재 화면 범위가 빨간 테두리로 표시됩니다.</div>
+    <div class="overview-note">네이버 지도 기반 행사장 전체 보기입니다. 원하는 위치를 클릭하면 미니지도의 해당 지점이 중앙으로 오고 큰 지도도 이동합니다. 미니지도 드래그로도 위치를 조정할 수 있습니다.</div>
   </div>
 </div>
 <div class="panel"><b>QR코드 관리</b><div class="qrgrid"><div class="qr"><b>관람객용 QR</b><img src="/qr/visitor.png" alt="관람객 QR"><div class="muted">위치 동의·밀집도 참여</div></div><div class="qr"><b>안전요원용 QR</b><img src="/qr/staff.png" alt="안전요원 QR"><div class="muted">인증·개별 위치 제공</div></div></div><p class="muted">인쇄 전 실제 휴대전화로 QR 접속 시험을 하세요.</p></div>
@@ -44,6 +44,12 @@ function login(){
     })
     .catch(e=>document.getElementById('loginmsg').textContent=e.message)
 }
+document.getElementById('pw').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){
+    e.preventDefault();
+    login();
+  }
+});
 function initMap(){
   if(map)return;
   eventBounds=new naver.maps.LatLngBounds(
@@ -87,12 +93,17 @@ function initMap(){
     fillOpacity:0.025
   });
   naver.maps.Event.addListener(overviewMap,'click',function(e){
+    // 미니지도에서 클릭한 지점을 미니지도의 중앙으로 이동합니다.
+    overviewMap.setCenter(new naver.maps.LatLng(e.coord.lat(),e.coord.lng()));
+    // 메인지도는 선택한 격자의 중앙으로 이동합니다.
     const p=snapToSelectedCell(e.coord.lat(),e.coord.lng());
     map.setCenter(new naver.maps.LatLng(p.lat,p.lon));
     map.setZoom(Math.max(map.getZoom(),17));
+    syncOverviewView();
     showMapInfo(p.lat,p.lon,selectedGrid+'m 격자 위치로 이동');
   });
-  ['dragend','zoom_changed'].forEach(evt=>naver.maps.Event.addListener(map,evt,syncOverviewView));
+  // 메인지도는 드래그·확대/축소뿐 아니라 프로그램에 의한 중심 이동도 미니지도에 반영합니다.
+  ['dragend','zoom_changed','center_changed'].forEach(evt=>naver.maps.Event.addListener(map,evt,syncOverviewView));
   drawOverviewGrid();
   syncOverviewView();
   document.getElementById('mapApiStatus').textContent='네이버 지도 연결됨 · 지도 드래그 및 확대/축소 가능';
