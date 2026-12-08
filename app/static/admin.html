@@ -165,12 +165,12 @@ function drawMainGrid(){
   const west=center[1]+minX/(METERS_PER_DEG_LAT*cosLat);
   const east=center[1]+maxX/(METERS_PER_DEG_LAT*cosLat);
 
-  // 위성지도에서는 배경 영상 위에서도 선이 구분되도록 회색과 투명도를 강화합니다.
+  // 위성지도에서는 배경 영상과 구분되도록 연한 노란색을 사용합니다.
   const isSatellite=map.getMapTypeId()===naver.maps.MapTypeId.SATELLITE;
   const opacity=isSatellite
-    ? (size===10?0.42:size===50?0.50:0.58)
+    ? (size===10?0.68:size===50?0.74:0.80)
     : (size===10?0.22:size===50?0.30:0.38);
-  const lineColor=isSatellite?'#64748b':'#94a3b8';
+  const lineColor=isSatellite?'#FFE082':'#94a3b8';
   for(let x=minX;x<=maxX;x+=size){
     const lon=center[1]+x/(METERS_PER_DEG_LAT*cosLat);
     mainGridLayers.push(new naver.maps.Polyline({
