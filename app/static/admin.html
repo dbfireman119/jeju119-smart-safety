@@ -246,30 +246,33 @@ function distanceMeters(lat1,lon1,lat2,lon2){
   return 6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
 function nearestStaffForHelp(help,staff){
-  if(!staff||!staff.length)return null;
-  let nearest=null;
-  for(const person of staff){
-    const distance=distanceMeters(help.lat,help.lon,person.lat,person.lon);
-    if(!nearest||distance<nearest.distance)nearest={...person,distance};
+  // 요청 접수 시 서버가 지정한 담당자를 우선합니다. 다른 안전요원을 임의로 대체 표시하지 않습니다.
+  if(help.assigned_staff_id){
+    const assigned=(staff||[]).find(person=>person.staff_id===help.assigned_staff_id);
+    if(!assigned)return {staff_id:help.assigned_staff_id,zone:'현재 위치 갱신 확인 필요',distance:null,offline:true,assigned:true};
+    return {...assigned,distance:distanceMeters(help.lat,help.lon,assigned.lat,assigned.lon),assigned:true};
   }
-  return nearest;
+  return null;
 }
 function focusHelpRequest(help,staff){
   if(!map)return;
   const nearest=nearestStaffForHelp(help,staff);
   focusedHelpId=String(help.id);
-  if(nearest){
+  if(nearest&&!nearest.offline){
     map.setCenter(new naver.maps.LatLng(nearest.lat,nearest.lon));
     map.setZoom(Math.max(map.getZoom(),17));
     const distance=nearest.distance<1000
       ? Math.round(nearest.distance)+'m'
       : (nearest.distance/1000).toFixed(2)+'km';
     showMapInfo(nearest.lat,nearest.lon,
-      '최단거리 안전요원 · '+nearest.staff_id+' · '+(nearest.zone||'담당 구역 미지정')+' · 요청 지점까지 '+distance);
+      '배정 안전요원 · '+nearest.staff_id+' · '+(nearest.zone||'담당 구역 미지정')+' · 요청 지점까지 '+distance);
   }else{
     map.setCenter(new naver.maps.LatLng(help.lat,help.lon));
     map.setZoom(Math.max(map.getZoom(),17));
-    showMapInfo(help.lat,help.lon,'긴급 도움 요청 #'+help.id+' · 현재 접속 중인 안전요원이 없습니다.');
+    const note=help.assigned_staff_id
+      ? '배정 안전요원 '+help.assigned_staff_id+' · 현재 위치 확인 불가'
+      : '접수 당시 접속 중인 안전요원이 없어 자동 배정되지 않았습니다.';
+    showMapInfo(help.lat,help.lon,'긴급 도움 요청 #'+help.id+' · '+note);
   }
 }
 function renderEmergencyQueue(requests,staff){
@@ -322,13 +325,21 @@ function renderEmergencyQueue(requests,staff){
     message.textContent='요청 내용: '+(help.message||'도움이 필요합니다.');
     item.append(message);
     const responder=document.createElement('div');
-    if(nearest){
+    const requestState=document.createElement('div');
+    requestState.className='emergency-meta';
+    requestState.style.fontWeight='800';
+    requestState.style.color=help.status==='확인'?'#166534':'#9a3412';
+    requestState.textContent=help.status==='확인'?'안전요원 확인 완료 · 출동 수락':'안전요원 확인 대기';
+    item.append(requestState);
+    if(nearest&&!nearest.offline){
       responder.className='emergency-responder';
       const distance=nearest.distance<1000?Math.round(nearest.distance)+'m':(nearest.distance/1000).toFixed(2)+'km';
-      responder.textContent='가장 가까운 안전요원: '+nearest.staff_id+' · '+(nearest.zone||'구역 미지정')+' · 약 '+distance;
+      responder.textContent='배정 안전요원: '+nearest.staff_id+' · '+(nearest.zone||'구역 미지정')+' · 요청 지점까지 약 '+distance;
     }else{
       responder.className='emergency-responder emergency-empty-staff';
-      responder.textContent='현재 접속 중인 안전요원이 없습니다. 인근 안전요원에게 별도 연락이 필요합니다.';
+      responder.textContent=help.assigned_staff_id
+        ? '배정 안전요원: '+help.assigned_staff_id+' · 현재 위치 갱신이 확인되지 않습니다.'
+        : '접수 당시 접속 중인 안전요원이 없어 자동 배정되지 않았습니다.';
     }
     item.append(responder);
     const actions=document.createElement('div');actions.className='emergency-actions';
