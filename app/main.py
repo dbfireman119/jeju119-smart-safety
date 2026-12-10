@@ -163,7 +163,10 @@ def active_staff_positions(now=None):
         session["staff_id"] for session in staff_tokens.values()
         if now - session["created_at"] <= 24 * 3600
     }
-    if not authenticated_ids:
+    # 실제 알림을 받을 WebSocket 연결까지 살아 있는 안전요원만 배정 후보로 사용합니다.
+    connected_ids = set(staff_connections.connections.keys())
+    eligible_ids = authenticated_ids.intersection(connected_ids)
+    if not eligible_ids:
         return []
     with engine.begin() as conn:
         rows = conn.execute(text("""
@@ -172,7 +175,7 @@ def active_staff_positions(now=None):
           WHERE updated_at >= :cut
           ORDER BY staff_id
         """), {"cut": now - STAFF_TTL_SECONDS}).mappings().all()
-    return [dict(row) for row in rows if row["staff_id"] in authenticated_ids]
+    return [dict(row) for row in rows if row["staff_id"] in eligible_ids]
 
 def assigned_help_requests(staff_id):
     with engine.begin() as conn:
