@@ -20,7 +20,7 @@
 .staff-help-complete{background:#087443;color:white}
 .staff-help-actions button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:390px){#staffHelpDialog{padding:13px}.staff-help-actions{grid-template-columns:1fr}.staff-help-heading h2{font-size:19px}}
-</style></head><body><div class="head"><b>JEJU 119 · 안전요원 전용</b><div>성산일출축제 현장 안전관리</div></div><div class="wrap"><div class="card"><h2>안전요원 인증</h2><label>안전요원 식별번호</label><input id="sid" placeholder="예: STAFF-01" autocomplete="username"><label>현장 접속 코드</label><input id="code" type="password" placeholder="관리자에게 받은 접속 코드"><button id="login">인증 및 위치 제공 시작</button><div id="status" class="status">인증 전입니다.</div><p class="muted">안전요원 인증 화면에서는 전화번호를 수집하지 않습니다. 연락처는 필요한 경우 관리자 화면에서 별도로 등록합니다.</p></div><div class="card"><h3>현장 배치 정보</h3><label>현재 담당 구역(선택)</label><input id="zone" placeholder="예: 주무대 동측 출입구"><button id="update">현재 위치 및 구역 갱신</button><button id="logout" class="stop">위치 제공 중단 및 로그아웃</button><p class="muted">안전요원 위치는 관리자 화면에 초록색으로 표시됩니다. 브라우저가 백그라운드에 있거나 화면이 꺼지면 위치 갱신이 중단될 수 있습니다.</p></div></div><div id="staffHelpOverlay" aria-hidden="true">
+</style></head><body><div class="head"><b>JEJU 119 · 안전요원 전용</b><div>성산일출축제 현장 안전관리</div></div><div class="wrap"><div class="card"><h2>안전요원 인증</h2><label>안전요원 식별번호</label><input id="sid" placeholder="예: STAFF-01" autocomplete="username"><label>현장 접속 코드</label><input id="code" type="password" placeholder="관리자에게 받은 접속 코드"><button id="login">인증 및 위치 제공 시작</button><div id="status" class="status">인증 전입니다.</div><p class="muted">안전요원 인증 화면에서는 전화번호를 수집하지 않습니다. 연락처는 필요한 경우 관리자 화면에서 별도로 등록합니다.</p></div><div class="card"><h3>현장 배치 정보</h3><label>현재 담당 구역(선택)</label><input id="zone" placeholder="예: 주무대 동측 출입구"><button id="update">현재 위치 및 구역 갱신</button><button id="logout" class="stop">위치 제공 중단 및 로그아웃</button><p class="muted">안전요원 위치는 관리자 화면에 초록색으로 표시됩니다. 긴급요청 진동·알림을 받으려면 이 페이지에 로그인된 상태를 유지하고 브라우저 알림 권한을 허용해 주세요. 브라우저 종료·휴대전화 절전 상태에서는 알림이 지연되거나 전달되지 않을 수 있습니다.</p></div></div><div id="staffHelpOverlay" aria-hidden="true">
   <section id="staffHelpDialog" role="alertdialog" aria-modal="true" aria-labelledby="staffHelpTitle">
     <div class="staff-help-heading">
       <h2 id="staffHelpTitle">긴급 도움 요청 도착</h2>
@@ -31,7 +31,7 @@
   </section>
 </div>
 <script>
-let token='',watch=null,staffId='';const status=document.getElementById('status');function say(x){status.textContent=x}
+let token='',watch=null,staffId='',locationHeartbeat=null;const status=document.getElementById('status');function say(x){status.textContent=x}
 let staffHelpSocket=null,staffHelpRequests=[],staffHelpSeen=new Set(),staffHelpFirstSync=true,staffKeepAlive=null;
 const staffHelpOverlay=document.getElementById('staffHelpOverlay');
 function alertForNewHelp(request){
@@ -192,6 +192,15 @@ document.getElementById('login').onclick=async()=>{
       error=>say('위치 확인 실패: '+(error&&error.message?error.message:'휴대전화 위치 권한과 GPS 상태를 확인해 주세요.')),
       {enableHighAccuracy:true,maximumAge:10000,timeout:20000}
     );
+    if(locationHeartbeat)clearInterval(locationHeartbeat);
+    // 정지 중인 안전요원도 최근 위치가 3분 TTL로 만료되지 않도록 주기적으로 재확인합니다.
+    locationHeartbeat=setInterval(()=>{
+      if(token&&navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(send,()=>{},{
+          enableHighAccuracy:true,maximumAge:15000,timeout:20000
+        });
+      }
+    },45000);
     say('인증 완료. 위치 전송 및 긴급 요청 수신을 시작합니다.');
   }catch(error){
     say('서버에 접속하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
@@ -200,6 +209,7 @@ document.getElementById('login').onclick=async()=>{
 document.getElementById('update').onclick=()=>{if(!token){say('먼저 인증해 주세요.');return}navigator.geolocation.getCurrentPosition(send,e=>say(e.message),{enableHighAccuracy:true,timeout:20000})};
 document.getElementById('logout').onclick=async()=>{
   if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;
+  if(locationHeartbeat){clearInterval(locationHeartbeat);locationHeartbeat=null;}
   if(staffHelpSocket){try{staffHelpSocket.close();}catch(e){}staffHelpSocket=null;}
   if(staffKeepAlive){clearInterval(staffKeepAlive);staffKeepAlive=null;}
   if(token)await fetch('/api/staff/logout',{method:'POST',headers:{'Authorization':'Bearer '+token}});
