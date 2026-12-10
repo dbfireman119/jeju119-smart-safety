@@ -141,6 +141,10 @@ async function staffHelpAction(requestId,action){
 function acknowledgeStaffHelp(id){return staffHelpAction(id,'acknowledge')}
 function completeStaffHelp(id){return staffHelpAction(id,'complete')}
 async function requestNotificationPermission(){
+  // 권한 요청은 로그인 버튼을 누른 사용자 동작 직후 먼저 실행합니다.
+  if('Notification' in window&&Notification.permission==='default'){
+    try{await Notification.requestPermission();}catch(e){}
+  }
   if('serviceWorker' in navigator){
     try{
       staffServiceWorkerRegistration=await navigator.serviceWorker.register('/static/staff-sw.js');
@@ -149,8 +153,6 @@ async function requestNotificationPermission(){
       staffServiceWorkerRegistration=null;
     }
   }
-  if(!('Notification' in window)||Notification.permission!=='default')return;
-  try{await Notification.requestPermission();}catch(e){}
 }
 function readableApiError(data){
   const detail=data&&data.detail;
