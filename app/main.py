@@ -5,7 +5,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Head
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.exc import SQLAlchemyError
 import qrcode
 from io import BytesIO
@@ -57,9 +57,19 @@ with engine.begin() as conn:
     CREATE TABLE IF NOT EXISTS help_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT, participant_id TEXT NOT NULL,
       lat REAL NOT NULL, lon REAL NOT NULL, message TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT '접수', created_at REAL NOT NULL
+      status TEXT NOT NULL DEFAULT '접수', created_at REAL NOT NULL,
+      assigned_staff_id TEXT, acknowledged_at REAL, completed_at REAL
     )
     """))
+    # 기존 DB를 유지하면서 긴급요청 배정·확인·완료 이력을 위한 열을 추가합니다.
+    help_columns = {column["name"] for column in inspect(conn).get_columns("help_requests")}
+    for column_name, column_type in (
+        ("assigned_staff_id", "TEXT"),
+        ("acknowledged_at", "REAL"),
+        ("completed_at", "REAL")
+    ):
+        if column_name not in help_columns:
+            conn.execute(text(f"ALTER TABLE help_requests ADD COLUMN {column_name} {column_type}"))
 
 class AdminLoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
@@ -87,7 +97,7 @@ class StaffLoginIn(BaseModel):
     access_code: str = Field(min_length=4, max_length=100)
 
 class StaffLocationIn(BaseModel):
-    staff_id: str = Field(min_length=2, max_length=80)
+    staff_id: str = Field(min_length=1, max_length=80)
     lat: float = Field(ge=33.0, le=34.0)
     lon: float = Field(ge=125.0, le=127.5)
     zone: str = Field(default="", max_length=80)
@@ -105,6 +115,82 @@ class ConnectionManager:
         for ws in dead: self.disconnect(ws)
 
 manager = ConnectionManager()
+
+class StaffConnectionManager:
+    def __init__(self):
+        self.connections = {}
+
+    def add(self, staff_id, ws):
+        self.connections.setdefault(staff_id, set()).add(ws)
+
+    def remove(self, staff_id, ws):
+        if staff_id in self.connections:
+            self.connections[staff_id].discard(ws)
+            if not self.connections[staff_id]:
+                self.connections.pop(staff_id, None)
+
+    async def send(self, staff_id, payload):
+        sockets = list(self.connections.get(staff_id, set()))
+        dead = []
+        for ws in sockets:
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.remove(staff_id, ws)
+
+    async def disconnect_staff(self, staff_id):
+        for ws in list(self.connections.get(staff_id, set())):
+            try:
+                await ws.close(code=4401)
+            except Exception:
+                pass
+            self.remove(staff_id, ws)
+
+staff_connections = StaffConnectionManager()
+
+def distance_meters(lat1, lon1, lat2, lon2):
+    rad = math.pi / 180
+    d_lat = (lat2 - lat1) * rad
+    d_lon = (lon2 - lon1) * rad
+    a = math.sin(d_lat / 2) ** 2 + math.cos(lat1 * rad) * math.cos(lat2 * rad) * math.sin(d_lon / 2) ** 2
+    return 6371000 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+def active_staff_positions(now=None):
+    now = now or time.time()
+    authenticated_ids = {
+        session["staff_id"] for session in staff_tokens.values()
+        if now - session["created_at"] <= 24 * 3600
+    }
+    if not authenticated_ids:
+        return []
+    with engine.begin() as conn:
+        rows = conn.execute(text("""
+          SELECT staff_id,lat,lon,zone,updated_at
+          FROM staff_positions
+          WHERE updated_at >= :cut
+          ORDER BY staff_id
+        """), {"cut": now - STAFF_TTL_SECONDS}).mappings().all()
+    return [dict(row) for row in rows if row["staff_id"] in authenticated_ids]
+
+def assigned_help_requests(staff_id):
+    with engine.begin() as conn:
+        rows = conn.execute(text("""
+          SELECT id,lat,lon,message,status,created_at,assigned_staff_id,acknowledged_at
+          FROM help_requests
+          WHERE assigned_staff_id=:staff_id AND status!='조치완료'
+          ORDER BY created_at ASC
+        """), {"staff_id": staff_id}).mappings().all()
+    return [dict(row) for row in rows]
+
+def require_staff_session(authorization):
+    token = (authorization or "").removeprefix("Bearer ")
+    session = staff_tokens.get(token)
+    if not session or time.time() - session["created_at"] > 24 * 3600:
+        staff_tokens.pop(token, None)
+        raise HTTPException(401, "안전요원 인증이 만료되었습니다. 다시 로그인해 주세요.")
+    return session
 
 def make_admin_session_token():
     issued_at = str(int(time.time()))
@@ -156,7 +242,7 @@ def clean_expired():
     now = time.time()
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM participants WHERE updated_at < :cut OR cell_id NOT LIKE '10:%'"), {"cut": now - LOCATION_TTL_SECONDS})
-        conn.execute(text("DELETE FROM help_requests WHERE created_at < :cut AND status != '접수'"),
+        conn.execute(text("DELETE FROM help_requests WHERE created_at < :cut AND status = '조치완료'"),
                      {"cut": now - HELP_TTL_HOURS * 3600})
         conn.execute(text("DELETE FROM staff_positions WHERE updated_at < :cut"), {"cut": now - STAFF_TTL_SECONDS})
         rows = conn.execute(text("SELECT cell_id, COUNT(*) AS n FROM participants GROUP BY cell_id")).mappings().all()
@@ -173,7 +259,12 @@ def snapshot(grid_meters=10):
     with engine.begin() as conn:
         rows = conn.execute(text("SELECT cell_id, COUNT(*) AS n FROM participants GROUP BY cell_id")).mappings().all()
         people = conn.execute(text("SELECT participant_id,cell_id FROM participants ORDER BY participant_id")).mappings().all()
-        helps = conn.execute(text("SELECT id,lat,lon,message,status,created_at FROM help_requests WHERE status='접수' ORDER BY created_at DESC")).mappings().all()
+        helps = conn.execute(text("""
+          SELECT id,lat,lon,message,status,created_at,assigned_staff_id,acknowledged_at
+          FROM help_requests
+          WHERE status!='조치완료'
+          ORDER BY created_at ASC
+        """)).mappings().all()
         staff = conn.execute(text("""
           SELECT p.staff_id,p.lat,p.lon,p.zone,p.updated_at
           FROM staff_positions p
@@ -274,14 +365,50 @@ def stop_location(participant_id: str):
 @app.post("/api/help")
 async def request_help(data: HelpIn):
     now = time.time()
+    available_staff = active_staff_positions(now)
+    nearest = min(
+        available_staff,
+        key=lambda person: distance_meters(data.lat, data.lon, person["lat"], person["lon"])
+    ) if available_staff else None
+    assigned_staff_id = nearest["staff_id"] if nearest else None
+
     with engine.begin() as conn:
         result = conn.execute(text("""
-          INSERT INTO help_requests(participant_id,lat,lon,message,status,created_at)
-          VALUES(:p,:lat,:lon,:m,'접수',:t)
-        """), {"p":data.participant_id,"lat":data.lat,"lon":data.lon,"m":data.message,"t":now})
+          INSERT INTO help_requests(
+            participant_id,lat,lon,message,status,created_at,assigned_staff_id
+          )
+          VALUES(:p,:lat,:lon,:m,'접수',:t,:staff_id)
+        """), {
+            "p":data.participant_id,"lat":data.lat,"lon":data.lon,
+            "m":data.message,"t":now,"staff_id":assigned_staff_id
+        })
         request_id = result.lastrowid
+        created = conn.execute(text("""
+          SELECT id,lat,lon,message,status,created_at,assigned_staff_id,acknowledged_at
+          FROM help_requests WHERE id=:id
+        """), {"id":request_id}).mappings().first()
+
+    # 기존 관리자 긴급 팝업 알림은 그대로 유지합니다.
     await manager.broadcast({"type":"update", "data":snapshot()})
-    return {"ok":True, "request_id":request_id, "message":"도움 요청이 접수되었습니다. 현장 안전요원 또는 119에 직접 연락도 해주세요."}
+
+    # 가장 가까운 접속 안전요원 1명에게만 별도 긴급 알림을 보냅니다.
+    if assigned_staff_id and created:
+        payload = dict(created)
+        await staff_connections.send(assigned_staff_id, {
+            "type":"staff_help_new",
+            "request":payload
+        })
+        await staff_connections.send(assigned_staff_id, {
+            "type":"staff_help_sync",
+            "requests":assigned_help_requests(assigned_staff_id)
+        })
+
+    return {
+        "ok":True,
+        "request_id":request_id,
+        "assigned_staff_id":assigned_staff_id,
+        "message":"도움 요청이 접수되었습니다. 위급한 경우 119에도 직접 신고해 주세요."
+    }
 
 @app.post("/api/staff/login")
 def staff_login(data: StaffLoginIn):
@@ -295,11 +422,7 @@ def staff_login(data: StaffLoginIn):
 
 @app.post("/api/staff/location")
 async def staff_location(data: StaffLocationIn, authorization: Optional[str] = Header(default=None)):
-    token = (authorization or "").removeprefix("Bearer ")
-    session = staff_tokens.get(token)
-    if not session or time.time() - session["created_at"] > 24 * 3600:
-        staff_tokens.pop(token, None)
-        raise HTTPException(401, "안전요원 인증이 만료되었습니다. 다시 로그인해 주세요.")
+    session = require_staff_session(authorization)
     if session["staff_id"] != data.staff_id:
         raise HTTPException(403, "인증된 안전요원 정보와 일치하지 않습니다.")
     now = time.time()
@@ -311,13 +434,71 @@ async def staff_location(data: StaffLocationIn, authorization: Optional[str] = H
     await manager.broadcast({"type":"update", "data":snapshot()})
     return {"ok":True, "message":"안전요원 위치가 관리자 화면에 반영되었습니다."}
 
+@app.get("/api/staff/help")
+def staff_help_list(authorization: Optional[str] = Header(default=None)):
+    session = require_staff_session(authorization)
+    return {"requests": assigned_help_requests(session["staff_id"])}
+
+@app.post("/api/staff/help/{request_id}/acknowledge")
+async def staff_acknowledge_help(request_id: int, authorization: Optional[str] = Header(default=None)):
+    session = require_staff_session(authorization)
+    staff_id = session["staff_id"]
+    now = time.time()
+    with engine.begin() as conn:
+        row = conn.execute(text("""
+          SELECT status,assigned_staff_id FROM help_requests WHERE id=:id
+        """), {"id":request_id}).mappings().first()
+        if not row or row["assigned_staff_id"] != staff_id:
+            raise HTTPException(404, "배정된 긴급 요청을 찾을 수 없습니다.")
+        if row["status"] == "조치완료":
+            raise HTTPException(409, "이미 처리 완료된 요청입니다.")
+        if row["status"] == "접수":
+            conn.execute(text("""
+              UPDATE help_requests SET status='확인',acknowledged_at=:now
+              WHERE id=:id AND assigned_staff_id=:staff_id AND status='접수'
+            """), {"now":now,"id":request_id,"staff_id":staff_id})
+    await manager.broadcast({"type":"update", "data":snapshot()})
+    await staff_connections.send(staff_id, {
+        "type":"staff_help_sync",
+        "requests":assigned_help_requests(staff_id)
+    })
+    return {"ok":True,"status":"확인"}
+
+@app.post("/api/staff/help/{request_id}/complete")
+async def staff_complete_help(request_id: int, authorization: Optional[str] = Header(default=None)):
+    session = require_staff_session(authorization)
+    staff_id = session["staff_id"]
+    now = time.time()
+    with engine.begin() as conn:
+        row = conn.execute(text("""
+          SELECT status,assigned_staff_id FROM help_requests WHERE id=:id
+        """), {"id":request_id}).mappings().first()
+        if not row or row["assigned_staff_id"] != staff_id:
+            raise HTTPException(404, "배정된 긴급 요청을 찾을 수 없습니다.")
+        if row["status"] == "접수":
+            raise HTTPException(409, "먼저 '확인(출동 수락)'을 눌러 주세요.")
+        if row["status"] == "조치완료":
+            return {"ok":True,"status":"조치완료"}
+        conn.execute(text("""
+          UPDATE help_requests SET status='조치완료',completed_at=:now
+          WHERE id=:id AND assigned_staff_id=:staff_id AND status='확인'
+        """), {"now":now,"id":request_id,"staff_id":staff_id})
+    await manager.broadcast({"type":"update", "data":snapshot()})
+    await staff_connections.send(staff_id, {
+        "type":"staff_help_sync",
+        "requests":assigned_help_requests(staff_id)
+    })
+    return {"ok":True,"status":"조치완료"}
+
 @app.post("/api/staff/logout")
-def staff_logout(authorization: Optional[str] = Header(default=None)):
+async def staff_logout(authorization: Optional[str] = Header(default=None)):
     token = (authorization or "").removeprefix("Bearer ")
     session = staff_tokens.pop(token, None)
     if session:
+        await staff_connections.disconnect_staff(session["staff_id"])
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM staff_positions WHERE staff_id=:id"), {"id":session["staff_id"]})
+        await manager.broadcast({"type":"update", "data":snapshot()})
     return {"ok":True}
 
 @app.post("/api/admin/login")
@@ -363,9 +544,20 @@ def admin_snapshot(
 @app.post("/api/admin/help/{request_id}/resolve")
 async def resolve_help(request_id: int, x_admin_password: Optional[str] = Header(default=None), admin_session: Optional[str] = Cookie(default=None)):
     require_admin(x_admin_password, admin_session)
+    now = time.time()
     with engine.begin() as conn:
-        res = conn.execute(text("UPDATE help_requests SET status='조치완료' WHERE id=:id AND status='접수'"), {"id":request_id})
-        if res.rowcount == 0: raise HTTPException(404, "요청을 찾을 수 없습니다.")
+        row = conn.execute(text("SELECT assigned_staff_id,status FROM help_requests WHERE id=:id"), {"id":request_id}).mappings().first()
+        if not row: raise HTTPException(404, "요청을 찾을 수 없습니다.")
+        if row["status"] != "조치완료":
+            conn.execute(text("""
+              UPDATE help_requests SET status='조치완료',completed_at=:now WHERE id=:id
+            """), {"now":now,"id":request_id})
+    assigned_staff_id = row["assigned_staff_id"]
+    if assigned_staff_id:
+        await staff_connections.send(assigned_staff_id, {
+            "type":"staff_help_sync",
+            "requests":assigned_help_requests(assigned_staff_id)
+        })
     await manager.broadcast({"type":"update", "data":snapshot()})
     return {"ok":True}
 
@@ -394,6 +586,31 @@ def make_qr(path):
     img = qrcode.make(base + path)
     buf = BytesIO(); img.save(buf, format="PNG"); buf.seek(0)
     return StreamingResponse(buf, media_type="image/png")
+
+@app.websocket("/ws/staff")
+async def staff_websocket_endpoint(ws: WebSocket):
+    await ws.accept()
+    staff_id = None
+    try:
+        auth = await ws.receive_json()
+        token = auth.get("token") if isinstance(auth, dict) else None
+        session = staff_tokens.get(token)
+        if not session or time.time() - session["created_at"] > 24 * 3600:
+            await ws.close(code=4401)
+            return
+        staff_id = session["staff_id"]
+        staff_connections.add(staff_id, ws)
+        await ws.send_json({
+            "type":"staff_help_sync",
+            "requests":assigned_help_requests(staff_id)
+        })
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if staff_id:
+            staff_connections.remove(staff_id, ws)
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
